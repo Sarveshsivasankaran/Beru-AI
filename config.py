@@ -1,0 +1,25 @@
+"""
+Beru Configuration — Load from environment variables or .env
+"""
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+class Config:
+    # ── LLM Settings ──────────────────────────────────────────────────────────
+    # Set OPENAI_API_KEY to use GPT-4o-mini, otherwise falls back to Ollama
+    OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
+    OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "llama2")
+
+    # ── Telegram Bot ──────────────────────────────────────────────────────────
+    # Get token from: https://t.me/BotFather
+    TELEGRAM_BOT_TOKEN: str = os.getenv("TELEGRAM_BOT_TOKEN", "")
+
+    # ── Web Server ────────────────────────────────────────────────────────────
+    PORT: int = int(os.getenv("PORT", "8000"))
+    HOST: str = os.getenv("HOST", "0.0.0.0")
+
+    # ── Memory Settings ───────────────────────────────────────────────────────
+    MAX_HISTORY_MESSAGES: int = int(os.getenv("MAX_HISTORY_MESSAGES", "20"))

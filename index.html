@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BERU — Shadow Monarch's Assistant</title>
+  <link rel="icon" href="/images/Beru.jpg" type="image/jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700;900&family=Rajdhani:wght@300;400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <style>
+    /* ═══════════════════════════════════════════════════════
+       BERU UI — Solo Levelling Theme
+       Palette: Void Black · Shadow Purple · Monarch Blue · Gold
+    ═══════════════════════════════════════════════════════ */
+
+    :root {
+      --void:        #04040a;
+      --abyss:       #080814;
+      --shadow:      #0d0d1f;
+      --chamber:     #111128;
+      --gate:        #1a1a3a;
+      --purple-deep: #2d1b69;
+      --purple-mid:  #4c1d95;
+      --purple-glow: #7c3aed;
+      --purple-bright:#a855f7;
+      --blue-royal:  #1e3a8a;
+      --blue-glow:   #3b82f6;
+      --blue-bright: #60a5fa;
+      --monarch-gold:#d4a017;
+      --gold-bright: #fbbf24;
+      --silver:      #94a3b8;
+      --text-main:   #e2e8f0;
+      --text-dim:    #64748b;
+      --text-ghost:  #334155;
+      --danger:      #dc2626;
+
+      --font-title:  'Cinzel Decorative', serif;
+      --font-body:   'Rajdhani', sans-serif;
+      --font-mono:   'Share Tech Mono', monospace;
+
+      --glow-purple: 0 0 20px rgba(124,58,237,0.6), 0 0 60px rgba(124,58,237,0.2);
+      --glow-blue:   0 0 20px rgba(59,130,246,0.5), 0 0 50px rgba(59,130,246,0.15);
+      --glow-gold:   0 0 15px rgba(212,160,23,0.5);
+      --border-glow: 1px solid rgba(124,58,237,0.4);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--void);
+      color: var(--text-main);
+      font-family: var(--font-body);
+      font-weight: 400;
+      overflow: hidden;
+    }
+
+    /* ─── Animated Background ─────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background:
+        radial-gradient(ellipse 80% 50% at 20% 20%, rgba(76,29,149,0.15) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 40% at 80% 80%, rgba(30,58,138,0.12) 0%, transparent 60%),
+        radial-gradient(ellipse 40% 60% at 50% 50%, rgba(13,13,31,0.8) 0%, transparent 100%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Floating rune particles */
+    .rune-field {
+      position: fixed; inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+    .rune {
+      position: absolute;
+      font-family: var(--font-mono);
+      color: rgba(124,58,237,0.12);
+      font-size: 14px;
+      animation: drift linear infinite;
+      user-select: none;
+    }
+    @keyframes drift {
+      from { transform: translateY(100vh) rotate(0deg); opacity: 0; }
+      10%  { opacity: 1; }
+      90%  { opacity: 0.5; }
+      to   { transform: translateY(-100px) rotate(360deg); opacity: 0; }
+    }
+
+    /* ─── Layout ──────────────────────────────────────────── */
+    .app {
+      position: relative; z-index: 1;
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      grid-template-rows: 100vh;
+      height: 100vh;
+    }
+
+    /* ─── Sidebar ─────────────────────────────────────────── */
+    .sidebar {
+      background: linear-gradient(180deg, var(--abyss) 0%, var(--shadow) 100%);
+      border-right: 1px solid rgba(124,58,237,0.25);
+      display: flex;
+      flex-direction: column;
+      padding: 0;
+      position: relative;
+      overflow: hidden;
+    }
+    .sidebar::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--purple-glow), var(--blue-glow), var(--monarch-gold));
+      box-shadow: 0 0 20px rgba(124,58,237,0.8);
+    }
+
+    .sidebar-header {
+      padding: 32px 24px 24px;
+      border-bottom: 1px solid rgba(124,58,237,0.15);
+    }
+    .beru-sigil {
+      width: 64px; height: 64px;
+      margin: 0 auto 16px;
+      position: relative;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .sigil-ring {
+      position: absolute; inset: 0;
+      border-radius: 50%;
+      border: 2px solid var(--purple-glow);
+      box-shadow: var(--glow-purple);
+      animation: sigil-spin 8s linear infinite;
+    }
+    .sigil-ring::before {
+      content: '';
+      position: absolute;
+      top: -2px; left: 50%;
+      width: 6px; height: 6px;
+      background: var(--gold-bright);
+      border-radius: 50%;
+      transform: translateX(-50%);
+      box-shadow: var(--glow-gold);
+    }
+    @keyframes sigil-spin { to { transform: rotate(360deg); } }
+    .sigil-core {
+      width: 42px; height: 42px;
+      z-index: 1;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 1px solid var(--purple-glow);
+      box-shadow: var(--glow-purple);
+    }
+    .sigil-core img {
+      width: 100%; height: 100%;
+      object-fit: cover;
+    }
+
+    .beru-title {
+      text-align: center;
+      font-family: var(--font-title);
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 4px;
+      background: linear-gradient(135deg, var(--purple-bright), var(--blue-bright), var(--gold-bright));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      text-shadow: none;
+    }
+    .beru-subtitle {
+      text-align: center;
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: var(--silver);
+      margin-top: 4px;
+      font-weight: 500;
+      text-transform: uppercase;
+    }
+
+    /* Skills sidebar panel */
+    .sidebar-section {
+      padding: 20px 16px 12px;
+      flex: 1;
+      overflow-y: auto;
+    }
+    .sidebar-section::-webkit-scrollbar { width: 3px; }
+    .sidebar-section::-webkit-scrollbar-thumb { background: var(--purple-glow); border-radius: 3px; }
+
+    .section-label {
+      font-size: 10px;
+      letter-spacing: 3px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+      font-family: var(--font-mono);
+    }
+
+    .skill-chip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(124,58,237,0.15);
+      background: rgba(124,58,237,0.04);
+      margin-bottom: 6px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--silver);
+      letter-spacing: 0.5px;
+    }
+    .skill-chip:hover {
+      border-color: var(--purple-glow);
+      background: rgba(124,58,237,0.12);
+      color: var(--text-main);
+      box-shadow: inset 0 0 12px rgba(124,58,237,0.08);
+      transform: translateX(3px);
+    }
+    .skill-chip .rank {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 3px;
+      margin-left: auto;
+      background: rgba(124,58,237,0.2);
+      color: var(--purple-bright);
+      border: 1px solid rgba(124,58,237,0.3);
+    }
+    .skill-chip .rank.s { background: rgba(212,160,23,0.15); color: var(--gold-bright); border-color: rgba(212,160,23,0.3); }
+    .skill-chip .rank.a { background: rgba(220,38,38,0.12); color: #f87171; border-color: rgba(220,38,38,0.25); }
+
+    /* Footer status */
+    .sidebar-footer {
+      padding: 16px 20px;
+      border-top: 1px solid rgba(124,58,237,0.15);
+    }
+    .status-row {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 12px; color: var(--silver);
+    }
+    .status-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 6px #22c55e;
+      animation: pulse-dot 2s ease-in-out infinite;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.6; transform: scale(0.8); }
+    }
+    .status-model {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-dim);
+    }
+
+    /* ─── Main Chat Area ──────────────────────────────────── */
+    .chat-area {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      position: relative;
+      background: var(--void);
+    }
+
+    /* Top bar */
+    .chat-topbar {
+      padding: 16px 28px;
+      border-bottom: 1px solid rgba(124,58,237,0.15);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      background: rgba(8,8,20,0.8);
+      backdrop-filter: blur(12px);
+      flex-shrink: 0;
+    }
+    .topbar-title {
+      font-family: var(--font-title);
+      font-size: 14px;
+      letter-spacing: 3px;
+      color: var(--purple-bright);
+    }
+    .topbar-divider {
+      width: 1px; height: 20px;
+      background: rgba(124,58,237,0.3);
+    }
+    .topbar-session {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+    .topbar-actions {
+      margin-left: auto;
+      display: flex; gap: 8px;
+    }
+    .topbar-btn {
+      padding: 6px 14px;
+      border-radius: 6px;
+      border: 1px solid rgba(124,58,237,0.3);
+      background: transparent;
+      color: var(--silver);
+      font-family: var(--font-body);
+      font-size: 12px;
+      letter-spacing: 1px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .topbar-btn:hover {
+      border-color: var(--purple-glow);
+      color: var(--purple-bright);
+      background: rgba(124,58,237,0.08);
+    }
+
+    /* Messages container */
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      scroll-behavior: smooth;
+    }
+    .messages::-webkit-scrollbar { width: 4px; }
+    .messages::-webkit-scrollbar-thumb { background: rgba(124,58,237,0.3); border-radius: 4px; }
+    .messages::-webkit-scrollbar-track { background: transparent; }
+
+    /* Welcome screen */
+    .welcome {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 40px;
+      gap: 20px;
+    }
+    .welcome-glyph {
+      font-size: 72px;
+      filter: drop-shadow(0 0 30px rgba(124,58,237,0.8)) drop-shadow(0 0 60px rgba(124,58,237,0.4));
+      animation: glyph-pulse 3s ease-in-out infinite;
+    }
+    @keyframes glyph-pulse {
+      0%, 100% { filter: drop-shadow(0 0 30px rgba(124,58,237,0.8)) drop-shadow(0 0 60px rgba(124,58,237,0.4)); }
+      50% { filter: drop-shadow(0 0 50px rgba(168,85,247,1)) drop-shadow(0 0 100px rgba(168,85,247,0.5)); }
+    }
+    .welcome h1 {
+      font-family: var(--font-title);
+      font-size: 38px;
+      font-weight: 900;
+      letter-spacing: 6px;
+      background: linear-gradient(135deg, #c4b5fd, var(--blue-bright), var(--gold-bright));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .welcome p {
+      color: var(--silver);
+      font-size: 16px;
+      max-width: 480px;
+      line-height: 1.7;
+      font-weight: 300;
+    }
+    .welcome-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 12px;
+      width: 100%;
+      max-width: 540px;
+    }
+    .welcome-card {
+      padding: 14px 16px;
+      border-radius: 10px;
+      border: 1px solid rgba(124,58,237,0.2);
+      background: rgba(124,58,237,0.04);
+      cursor: pointer;
+      transition: all 0.25s;
+      text-align: left;
+    }
+    .welcome-card:hover {
+      border-color: rgba(124,58,237,0.5);
+      background: rgba(124,58,237,0.1);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(124,58,237,0.15);
+    }
+    .welcome-card .wc-icon { font-size: 20px; margin-bottom: 6px; }
+    .welcome-card .wc-title { font-size: 12px; font-weight: 600; color: var(--text-main); margin-bottom: 3px; letter-spacing: 0.5px; }
+    .welcome-card .wc-desc { font-size: 11px; color: var(--text-dim); line-height: 1.4; }
+
+    /* ─── Message Bubbles ─────────────────────────────────── */
+    .message {
+      display: flex;
+      gap: 14px;
+      animation: msg-appear 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes msg-appear {
+      from { opacity: 0; transform: translateY(16px) scale(0.97); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .msg-avatar {
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px;
+      margin-top: 2px;
+    }
+
+    .message.beru .msg-avatar {
+      background: radial-gradient(circle, rgba(76,29,149,0.6), rgba(30,58,138,0.4));
+      border: 1.5px solid var(--purple-glow);
+      box-shadow: var(--glow-purple);
+    }
+    .message.user .msg-avatar {
+      background: radial-gradient(circle, rgba(30,58,138,0.5), rgba(13,13,31,0.6));
+      border: 1.5px solid var(--blue-glow);
+    }
+
+    .message.user { flex-direction: row-reverse; }
+
+    .msg-content {
+      max-width: 72%;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .message.user .msg-content { align-items: flex-end; }
+
+    .msg-name {
+      font-size: 11px;
+      letter-spacing: 2px;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+    .message.beru .msg-name { color: var(--purple-bright); }
+    .message.user .msg-name { color: var(--blue-bright); }
+
+    .msg-bubble {
+      padding: 14px 18px;
+      border-radius: 12px;
+      font-size: 15px;
+      line-height: 1.7;
+      font-weight: 400;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .message.beru .msg-bubble {
+      background: linear-gradient(135deg, rgba(45,27,105,0.35), rgba(30,58,138,0.2));
+      border: 1px solid rgba(124,58,237,0.25);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.3), inset 0 1px 0 rgba(168,85,247,0.1);
+      border-top-left-radius: 2px;
+    }
+    .message.user .msg-bubble {
+      background: linear-gradient(135deg, rgba(30,58,138,0.4), rgba(45,27,105,0.3));
+      border: 1px solid rgba(59,130,246,0.25);
+      border-top-right-radius: 2px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    }
+
+    /* Code blocks inside messages */
+    .msg-bubble code {
+      background: rgba(0,0,0,0.4);
+      border: 1px solid rgba(124,58,237,0.2);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--purple-bright);
+    }
+    .msg-bubble pre {
+      background: rgba(0,0,0,0.5);
+      border: 1px solid rgba(124,58,237,0.2);
+      border-radius: 8px;
+      padding: 14px;
+      margin: 8px 0;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.6;
+      color: #c4b5fd;
+    }
+    .msg-bubble strong { color: var(--gold-bright); font-weight: 600; }
+    .msg-bubble em { color: var(--blue-bright); font-style: italic; }
+
+    /* Typing indicator */
+    .typing-indicator {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+    }
+    .typing-dots {
+      display: flex; gap: 5px;
+      padding: 16px 20px;
+      background: linear-gradient(135deg, rgba(45,27,105,0.3), rgba(30,58,138,0.15));
+      border: 1px solid rgba(124,58,237,0.2);
+      border-radius: 12px;
+      border-top-left-radius: 2px;
+    }
+    .dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--purple-glow);
+      animation: bounce 1.2s ease-in-out infinite;
+    }
+    .dot:nth-child(2) { animation-delay: 0.2s; background: var(--blue-glow); }
+    .dot:nth-child(3) { animation-delay: 0.4s; background: var(--purple-bright); }
+    @keyframes bounce {
+      0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+      30% { transform: translateY(-8px); opacity: 1; }
+    }
+
+    /* ─── Input Area ──────────────────────────────────────── */
+    .input-area {
+      padding: 20px 28px 24px;
+      border-top: 1px solid rgba(124,58,237,0.15);
+      background: rgba(8,8,20,0.9);
+      backdrop-filter: blur(16px);
+      flex-shrink: 0;
+    }
+
+    .input-wrapper {
+      display: flex;
+      gap: 12px;
+      align-items: flex-end;
+      background: rgba(17,17,40,0.8);
+      border: 1px solid rgba(124,58,237,0.3);
+      border-radius: 14px;
+      padding: 12px 12px 12px 18px;
+      transition: all 0.25s;
+      box-shadow: 0 0 0 0 rgba(124,58,237,0);
+    }
+    .input-wrapper:focus-within {
+      border-color: var(--purple-glow);
+      box-shadow: var(--glow-purple);
+    }
+
+    #messageInput {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text-main);
+      font-family: var(--font-body);
+      font-size: 15px;
+      font-weight: 400;
+      resize: none;
+      max-height: 120px;
+      line-height: 1.6;
+      letter-spacing: 0.3px;
+    }
+    #messageInput::placeholder {
+      color: var(--text-ghost);
+      font-style: italic;
+    }
+
+    .send-btn {
+      width: 42px; height: 42px;
+      border-radius: 10px;
+      border: 1px solid rgba(124,58,237,0.5);
+      background: linear-gradient(135deg, rgba(76,29,149,0.5), rgba(30,58,138,0.4));
+      color: var(--purple-bright);
+      font-size: 18px;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .send-btn:hover:not(:disabled) {
+      background: linear-gradient(135deg, var(--purple-mid), var(--blue-royal));
+      border-color: var(--purple-bright);
+      box-shadow: var(--glow-purple);
+      transform: scale(1.05);
+    }
+    .send-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .input-hint {
+      text-align: center;
+      font-size: 11px;
+      color: var(--text-ghost);
+      margin-top: 10px;
+      letter-spacing: 1px;
+      font-family: var(--font-mono);
+    }
+    .input-hint span { color: var(--text-dim); }
+
+    /* ─── Skill Quick-Prompts ─────────────────────────────── */
+    .quick-prompts {
+      display: flex; gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .qp-btn {
+      padding: 5px 12px;
+      border-radius: 20px;
+      border: 1px solid rgba(124,58,237,0.2);
+      background: rgba(124,58,237,0.05);
+      color: var(--silver);
+      font-size: 12px;
+      cursor: pointer;
+      font-family: var(--font-body);
+      font-weight: 500;
+      transition: all 0.2s;
+      letter-spacing: 0.3px;
+    }
+    .qp-btn:hover {
+      border-color: var(--purple-glow);
+      color: var(--purple-bright);
+      background: rgba(124,58,237,0.12);
+    }
+
+    /* ─── Responsive ──────────────────────────────────────── */
+    @media (max-width: 768px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .chat-topbar { padding: 12px 16px; }
+      .messages { padding: 16px; }
+      .input-area { padding: 12px 16px 16px; }
+      .welcome h1 { font-size: 26px; }
+      .welcome-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ─── Scrollbar ───────────────────────────────────────── */
+    * { scrollbar-width: thin; scrollbar-color: rgba(124,58,237,0.3) transparent; }
+
+    /* Rank badge */
+    .rank-badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 3px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .rank-s { background: rgba(212,160,23,0.15); color: var(--gold-bright); border: 1px solid rgba(212,160,23,0.3); }
+    .rank-a { background: rgba(124,58,237,0.15); color: var(--purple-bright); border: 1px solid rgba(124,58,237,0.3); }
+
+    /* Image preview */
+    .image-preview-container {
+      display: none;
+      padding: 10px 18px;
+      gap: 12px;
+      overflow-x: auto;
+      border-top: 1px solid rgba(124,58,237,0.15);
+      background: rgba(8,8,20,0.5);
+    }
+    .preview-item {
+      position: relative;
+      width: 60px; height: 60px;
+      border-radius: 8px;
+      border: 1px solid var(--purple-glow);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .preview-item img {
+      width: 100%; height: 100%;
+      object-fit: cover;
+    }
+    .remove-preview {
+      position: absolute;
+      top: 2px; right: 2px;
+      width: 16px; height: 16px;
+      background: var(--danger);
+      color: white;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px;
+      cursor: pointer;
+      border: none;
+    }
+
+    /* Image in message */
+    .msg-image {
+      max-width: 100%;
+      max-height: 300px;
+      border-radius: 10px;
+      margin-top: 8px;
+      border: 1px solid rgba(124,58,237,0.3);
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+    .msg-image:hover {
+      transform: scale(1.02);
+    }
+
+    /* New buttons in input */
+    .input-actions {
+      display: flex;
+      gap: 8px;
+      margin-right: 8px;
+    }
+    .action-btn {
+      width: 32px; height: 32px;
+      border-radius: 8px;
+      border: 1px solid rgba(124,58,237,0.3);
+      background: rgba(124,58,237,0.05);
+      color: var(--silver);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .action-btn:hover {
+      border-color: var(--purple-glow);
+      color: var(--purple-bright);
+      background: rgba(124,58,237,0.12);
+    }
+
+  </style>
+</head>
+<body>
+
+<!-- Rune field background -->
+<div class="rune-field" id="runeField"></div>
+
+<div class="app">
+
+  <!-- ─── SIDEBAR ──────────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="beru-sigil">
+        <div class="sigil-ring"></div>
+        <div class="sigil-core"><img src="/images/Beru.jpg" alt="Beru"></div>
+      </div>
+      <div class="beru-title">BERU</div>
+      <div class="beru-subtitle">Shadow Monarch's Oracle</div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="section-label">⚔ Quick Skills</div>
+
+      <div class="skill-chip" onclick="quickSkill('Python full stack development')">
+        <span>🐍</span> Python Dev
+        <span class="rank s">S</span>
+      </div>
+      <div class="skill-chip" onclick="quickSkill('React and Next.js modern web development')">
+        <span>⚛️</span> React / Next.js
+        <span class="rank s">S</span>
+      </div>
+      <div class="skill-chip" onclick="quickSkill('Docker and Kubernetes DevOps')">
+        <span>🐳</span> Docker & K8s
+        <span class="rank a">A</span>
+      </div>
+      <div class="skill-chip" onclick="quickSkill('LangChain and LLM AI development')">
+        <span>🤖</span> LangChain / AI
+        <span class="rank s">S</span>
+      </div>
+      <div class="skill-chip" onclick="quickSkill('UI/UX design principles and Figma')">
+        <span>🎨</span> UI/UX Design
+        <span class="rank a">A</span>
+      </div>
+      <div class="skill-chip" onclick="quickSkill('TypeScript advanced patterns')">
+        <span>📘</span> TypeScript
+        <span class="rank">B</span>
+      </div>
+      <div class="skill-chip" onclick="quickSkill('FastAPI backend development')">
+        <span>⚡</span> FastAPI
+        <span class="rank">B</span>
+      </div>
+      <div class="skill-chip" onclick="quickSkill('PostgreSQL and database design')">
+        <span>🗄️</span> PostgreSQL
+        <span class="rank">B</span>
+      </div>
+      <div class="skill-chip" onclick="quickSkill('Machine learning and deep learning fundamentals')">
+        <span>🧠</span> ML / Deep Learn
+        <span class="rank s">S</span>
+      </div>
+      <div class="skill-chip" onclick="quickSkill('Git advanced workflow and version control')">
+        <span>🌿</span> Git Mastery
+        <span class="rank">C</span>
+      </div>
+      <div class="skill-chip" onclick="quickSkill('System design and architecture patterns')">
+        <span>🏛️</span> System Design
+        <span class="rank s">S</span>
+      </div>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="status-row">
+        <div class="status-dot"></div>
+        <span>Shadow Realm Online</span>
+        <span class="status-model" id="modelBadge">GPT-4o</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ─── MAIN CHAT ─────────────────────────────────── -->
+  <main class="chat-area">
+
+    <div class="chat-topbar">
+      <span class="topbar-title">BERU</span>
+      <div class="topbar-divider"></div>
+      <span class="topbar-session" id="sessionLabel">SESSION · SHADOW-01</span>
+      <div class="topbar-actions">
+        <button class="topbar-btn" onclick="clearChat()">⬛ CLEAR</button>
+      </div>
+    </div>
+
+    <div class="messages" id="messages">
+      <!-- Welcome screen shown before first message -->
+      <div class="welcome" id="welcome">
+        <div class="welcome-glyph">🌑</div>
+        <h1>ARISE.</h1>
+        <p>I am <strong>Beru</strong> — the Shadow Monarch's loyal assistant.
+          Command me to master any skill across development, design, and creation.</p>
+        <div class="welcome-grid">
+          <div class="welcome-card" onclick="quickSkill('React hooks and modern patterns')">
+            <div class="wc-icon">📜</div>
+            <div class="wc-title">Master Skills</div>
+            <div class="wc-desc">Master any tech stack</div>
+          </div>
+          <div class="welcome-card" onclick="sendMessage('What are the top skills every developer should master in 2025?')">
+            <div class="wc-icon">⚔️</div>
+            <div class="wc-title">Dev Mastery</div>
+            <div class="wc-desc">Roadmaps and learning paths</div>
+          </div>
+          <div class="welcome-card" onclick="sendMessage('Explain system design with real-world architecture examples')">
+            <div class="wc-icon">🏛️</div>
+            <div class="wc-title">Architecture</div>
+            <div class="wc-desc">System design and patterns</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="input-area">
+      <div class="quick-prompts" id="quickPrompts">
+        <button class="qp-btn" onclick="quickSkill('Python')">🐍 Python Skill</button>
+        <button class="qp-btn" onclick="quickSkill('React')">⚛️ React Skill</button>
+        <button class="qp-btn" onclick="quickSkill('Docker')">🐳 Docker Skill</button>
+        <button class="qp-btn" onclick="sendMessage('What skills should I learn for backend development?')">🗺️ Backend Path</button>
+        <button class="qp-btn" onclick="sendMessage('Give me a UI/UX design checklist')">🎨 Design Tips</button>
+      </div>
+
+      <div class="image-preview-container" id="imagePreviewContainer">
+        <!-- Previews will be injected here -->
+      </div>
+
+      <div class="input-wrapper">
+        <div class="input-actions">
+          <button class="action-btn" onclick="triggerImageUpload()" title="Upload Image">
+            📷
+          </button>
+          <input type="file" id="imageInput" accept="image/*" style="display: none" onchange="handleImageSelect(event)">
+        </div>
+        <textarea
+          id="messageInput"
+          placeholder="Command Beru… ask to master any skill, roadmap, or knowledge…"
+          rows="1"
+          onkeydown="handleKey(event)"
+          oninput="autoResize(this)"
+        ></textarea>
+        <button class="send-btn" id="sendBtn" onclick="sendFromInput()" title="Send">
+          ▶
+        </button>
+      </div>
+      <div class="input-hint">
+        <span>Enter</span> to send · <span>Shift+Enter</span> for new line · 
+        <span>/skill &lt;topic&gt;</span> to master a skill
+      </div>
+    </div>
+  </main>
+
+</div>
+
+<script>
+  // ── Config ──────────────────────────────────────────────────
+  const API_BASE = 'http://localhost:8000';
+  let SESSION_ID = 'web_' + Math.random().toString(36).slice(2, 9);
+  let messageHistory = [];
+  let isLoading = false;
+  let selectedImageBase64 = null;
+
+  // Update session label
+  document.getElementById('sessionLabel').textContent =
+    'SESSION · ' + SESSION_ID.toUpperCase();
+
+  // ── Rune Field ───────────────────────────────────────────────
+  const runes = ['ᚠ','ᚢ','ᚦ','ᚨ','ᚱ','ᚲ','ᚷ','ᚹ','ᚺ','ᚾ','ᛁ','ᛃ','ᛇ','ᛈ','ᛉ','ᛊ','ᛏ','ᛒ','ᛖ','ᛗ','ᛚ','ᛜ','ᛞ','ᛟ','影','暗','魂','力','王'];
+  const field = document.getElementById('runeField');
+  for (let i = 0; i < 30; i++) {
+    const el = document.createElement('span');
+    el.className = 'rune';
+    el.textContent = runes[Math.floor(Math.random() * runes.length)];
+    el.style.left = Math.random() * 100 + 'vw';
+    el.style.animationDuration = (12 + Math.random() * 20) + 's';
+    el.style.animationDelay = (-Math.random() * 20) + 's';
+    el.style.fontSize = (10 + Math.random() * 14) + 'px';
+    field.appendChild(el);
+  }
+
+  // ── Auto-resize textarea ─────────────────────────────────────
+  function autoResize(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+  }
+
+  // ── Key handler ──────────────────────────────────────────────
+  function handleKey(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendFromInput();
+    }
+  }
+
+  // ── Parse /skill command ─────────────────────────────────────
+  function sendFromInput() {
+    const input = document.getElementById('messageInput');
+    const text = input.value.trim();
+    if (!text || isLoading) return;
+
+    // Handle /skill command
+    if (text.toLowerCase().startsWith('/skill ')) {
+      const topic = text.slice(7).trim();
+      quickSkill(topic);
+    } else {
+      sendMessage(text);
+    }
+
+    input.value = '';
+    input.style.height = 'auto';
+  }
+
+  // ── Quick skill shortcut ─────────────────────────────────────
+  function quickSkill(topic) {
+    const prompt = `Provide a comprehensive mastery guide for: **${topic}**. 
+Include: Overview, Prerequisites, Hunter Rank difficulty, Core Concepts, Practical Steps with code examples, Best Practices, and Learning Resources.`;
+    sendMessage(prompt);
+  }
+
+  // ── Main send function ────────────────────────────────────────
+  async function sendMessage(text) {
+    if ((!text && !selectedImageBase64) || isLoading) return;
+
+    hideWelcome();
+    appendMessage('user', text, selectedImageBase64);
+    const typingEl = showTyping();
+
+    const imageToSend = selectedImageBase64;
+    clearImagePreview();
+
+    isLoading = true;
+    document.getElementById('sendBtn').disabled = true;
+
+    try {
+      const res = await fetch(`${API_BASE}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          message: text, 
+          session_id: SESSION_ID,
+          image: imageToSend
+        }),
+      });
+
+      removeTyping(typingEl);
+
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      appendMessage('beru', data.response);
+    } catch (err) {
+      removeTyping(typingEl);
+      appendMessage('beru',
+        `⚠️ *Shadow realm connection interrupted.*\n\nMake sure the Beru server is running:\n\`python beru_bot.py\`\n\nError: ${err.message}`
+      );
+    } finally {
+      isLoading = false;
+      document.getElementById('sendBtn').disabled = false;
+      document.getElementById('messageInput').focus();
+    }
+  }
+
+  // ── Render message ────────────────────────────────────────────
+  function appendMessage(role, content, imageBase64 = null) {
+    messageHistory.push({ role, content, image: imageBase64 });
+
+    const container = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = `message ${role}`;
+
+    const avatar = role === 'beru' ? '<img src="beru_avatar.png" style="width:100%;height:100%;object-fit:cover;border-radius:50%">' : '👤';
+    const name = role === 'beru' ? 'BERU' : 'MY LORD';
+
+    let imageHtml = '';
+    if (imageBase64) {
+      imageHtml = `<img src="data:image/jpeg;base64,${imageBase64}" class="msg-image" onclick="window.open(this.src)">`;
+    }
+
+    div.innerHTML = `
+      <div class="msg-avatar">${avatar}</div>
+      <div class="msg-content">
+        <div class="msg-name">${name}</div>
+        <div class="msg-bubble">${formatMessage(content)}${imageHtml}</div>
+      </div>
+    `;
+
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+  }
+
+  // ── Format message (basic markdown) ──────────────────────────
+  function formatMessage(text) {
+    return text
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      // Code blocks
+      .replace(/```(\w*)\n?([\s\S]*?)```/g, '<pre><code>$2</code></pre>')
+      // Inline code
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      // Bold
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      // Italic
+      .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+      // Line breaks
+      .replace(/\n/g, '<br>');
+  }
+
+  // ── Typing indicator ─────────────────────────────────────────
+  function showTyping() {
+    const container = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = 'typing-indicator';
+    div.id = 'typing';
+    div.innerHTML = `
+      <div class="msg-avatar" style="background:radial-gradient(circle,rgba(76,29,149,0.6),rgba(30,58,138,0.4));border:1.5px solid var(--purple-glow);box-shadow:var(--glow-purple);width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;overflow:hidden;"><img src="beru_avatar.png" style="width:100%;height:100%;object-fit:cover;"></div>
+      <div class="typing-dots">
+        <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+      </div>
+    `;
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+    return div;
+  }
+  function removeTyping(el) { if (el && el.parentNode) el.parentNode.removeChild(el); }
+
+  // ── Hide welcome ──────────────────────────────────────────────
+  function hideWelcome() {
+    const w = document.getElementById('welcome');
+    if (w) { w.style.display = 'none'; }
+  }
+
+  // ── Clear chat ────────────────────────────────────────────────
+  async function clearChat() {
+    try {
+      await fetch(`${API_BASE}/api/clear`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: SESSION_ID }),
+      });
+    } catch {}
+
+    messageHistory = [];
+    const container = document.getElementById('messages');
+    container.innerHTML = `
+      <div class="welcome" id="welcome">
+        <div class="welcome-glyph">🌑</div>
+        <h1>ARISE.</h1>
+        <p>Shadow memories cleared. Ready to serve again, My Lord.</p>
+        <div class="welcome-grid">
+          <div class="welcome-card" onclick="quickSkill('React hooks and modern patterns')">
+            <div class="wc-icon">📜</div>
+            <div class="wc-title">Skill Files</div>
+            <div class="wc-desc">Generate any SKILL.MD</div>
+          </div>
+          <div class="welcome-card" onclick="sendMessage('What are the top skills every developer should master?')">
+            <div class="wc-icon">⚔️</div>
+            <div class="wc-title">Dev Mastery</div>
+            <div class="wc-desc">Roadmaps & paths</div>
+          </div>
+          <div class="welcome-card" onclick="sendMessage('Explain system design patterns with examples')">
+            <div class="wc-icon">🏛️</div>
+            <div class="wc-title">Architecture</div>
+            <div class="wc-desc">System design</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // ── Export chat ───────────────────────────────────────────────
+  function exportChat() {
+    if (!messageHistory.length) return alert('No messages to export, My Lord.');
+    const text = messageHistory.map(m =>
+      `[${m.role.toUpperCase()}]\n${m.content}\n`
+    ).join('\n---\n\n');
+    const blob = new Blob([text], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `beru-session-${SESSION_ID}.txt`;
+    a.click();
+  }
+
+  // ── Image Upload Logic ───────────────────────────────────────
+  function triggerImageUpload() {
+    document.getElementById('imageInput').click();
+  }
+
+  function handleImageSelect(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      alert('Please select an image file, My Lord.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      selectedImageBase64 = event.target.result.split(',')[1];
+      showImagePreview(event.target.result);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function showImagePreview(src) {
+    const container = document.getElementById('imagePreviewContainer');
+    container.innerHTML = `
+      <div class="preview-item">
+        <img src="${src}">
+        <button class="remove-preview" onclick="clearImagePreview()">×</button>
+      </div>
+    `;
+    container.style.display = 'flex';
+  }
+
+  function clearImagePreview() {
+    selectedImageBase64 = null;
+    document.getElementById('imageInput').value = '';
+    const container = document.getElementById('imagePreviewContainer');
+    container.innerHTML = '';
+    container.style.display = 'none';
+  }
+
+  checkHealth();
+  setInterval(checkHealth, 30000);
+</script>
+
+</body>
+</html>
