@@ -258,7 +258,16 @@
       margin-left: auto;
       font-family: var(--font-mono);
       font-size: 10px;
-      color: var(--text-dim);
+      color: var(--purple-bright);
+      background: rgba(124,58,237,0.15);
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid rgba(124,58,237,0.3);
+      text-transform: uppercase;
+      max-width: 120px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     /* ─── Main Chat Area ──────────────────────────────────── */
@@ -489,6 +498,30 @@
       font-size: 13px;
       line-height: 1.6;
       color: #c4b5fd;
+      position: relative;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 8px; right: 8px;
+      width: 28px; height: 28px;
+      border-radius: 6px;
+      border: 1px solid rgba(124,58,237,0.4);
+      background: rgba(8,8,20,0.8);
+      color: var(--silver);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      font-size: 12px;
+      transition: all 0.2s;
+      z-index: 10;
+    }
+    .copy-btn:hover {
+      border-color: var(--purple-glow);
+      color: var(--purple-bright);
+      background: rgba(124,58,237,0.15);
+    }
+    .copy-btn.copied {
+      color: #22c55e;
+      border-color: #22c55e;
     }
     .msg-bubble strong { color: var(--gold-bright); font-weight: 600; }
     .msg-bubble em { color: var(--blue-bright); font-style: italic; }
@@ -740,51 +773,14 @@
     </div>
 
     <div class="sidebar-section">
-      <div class="section-label">⚔ Quick Skills</div>
-
-      <div class="skill-chip" onclick="quickSkill('Python full stack development')">
-        <span>🐍</span> Python Dev
-        <span class="rank s">S</span>
+      <div class="section-label">📜 System Status</div>
+      <div class="status-row" style="margin-bottom: 12px; font-size: 13px;">
+        <div class="status-dot"></div>
+        <span>Neural Core Active</span>
       </div>
-      <div class="skill-chip" onclick="quickSkill('React and Next.js modern web development')">
-        <span>⚛️</span> React / Next.js
-        <span class="rank s">S</span>
-      </div>
-      <div class="skill-chip" onclick="quickSkill('Docker and Kubernetes DevOps')">
-        <span>🐳</span> Docker & K8s
-        <span class="rank a">A</span>
-      </div>
-      <div class="skill-chip" onclick="quickSkill('LangChain and LLM AI development')">
-        <span>🤖</span> LangChain / AI
-        <span class="rank s">S</span>
-      </div>
-      <div class="skill-chip" onclick="quickSkill('UI/UX design principles and Figma')">
-        <span>🎨</span> UI/UX Design
-        <span class="rank a">A</span>
-      </div>
-      <div class="skill-chip" onclick="quickSkill('TypeScript advanced patterns')">
-        <span>📘</span> TypeScript
-        <span class="rank">B</span>
-      </div>
-      <div class="skill-chip" onclick="quickSkill('FastAPI backend development')">
-        <span>⚡</span> FastAPI
-        <span class="rank">B</span>
-      </div>
-      <div class="skill-chip" onclick="quickSkill('PostgreSQL and database design')">
-        <span>🗄️</span> PostgreSQL
-        <span class="rank">B</span>
-      </div>
-      <div class="skill-chip" onclick="quickSkill('Machine learning and deep learning fundamentals')">
-        <span>🧠</span> ML / Deep Learn
-        <span class="rank s">S</span>
-      </div>
-      <div class="skill-chip" onclick="quickSkill('Git advanced workflow and version control')">
-        <span>🌿</span> Git Mastery
-        <span class="rank">C</span>
-      </div>
-      <div class="skill-chip" onclick="quickSkill('System design and architecture patterns')">
-        <span>🏛️</span> System Design
-        <span class="rank s">S</span>
+      <div class="section-label" style="margin-top: 20px;">👤 Master</div>
+      <div class="skill-chip" style="cursor: default; border-color: rgba(59,130,246,0.3); background: rgba(30,58,138,0.1);">
+        <span>👑</span> Shadow Monarch
       </div>
     </div>
 
@@ -792,7 +788,7 @@
       <div class="status-row">
         <div class="status-dot"></div>
         <span>Shadow Realm Online</span>
-        <span class="status-model" id="modelBadge">GPT-4o</span>
+        <span class="status-model" id="modelBadge">Loading...</span>
       </div>
     </div>
   </aside>
@@ -817,33 +813,27 @@
         <p>I am <strong>Beru</strong> — the Shadow Monarch's loyal assistant.
           Command me to master any skill across development, design, and creation.</p>
         <div class="welcome-grid">
-          <div class="welcome-card" onclick="quickSkill('React hooks and modern patterns')">
+          <div class="welcome-card" onclick="sendMessage('Teach me a new skill')">
             <div class="wc-icon">📜</div>
-            <div class="wc-title">Master Skills</div>
-            <div class="wc-desc">Master any tech stack</div>
+            <div class="wc-title">Universal Mastery</div>
+            <div class="wc-desc">Master any technical domain</div>
           </div>
-          <div class="welcome-card" onclick="sendMessage('What are the top skills every developer should master in 2025?')">
+          <div class="welcome-card" onclick="sendMessage('What are the top skills for 2025?')">
             <div class="wc-icon">⚔️</div>
             <div class="wc-title">Dev Mastery</div>
-            <div class="wc-desc">Roadmaps and learning paths</div>
+            <div class="wc-desc">Advanced roadmaps</div>
           </div>
-          <div class="welcome-card" onclick="sendMessage('Explain system design with real-world architecture examples')">
+          <div class="welcome-card" onclick="sendMessage('Explain system design with examples')">
             <div class="wc-icon">🏛️</div>
             <div class="wc-title">Architecture</div>
-            <div class="wc-desc">System design and patterns</div>
+            <div class="wc-desc">System patterns</div>
           </div>
         </div>
       </div>
     </div>
 
     <div class="input-area">
-      <div class="quick-prompts" id="quickPrompts">
-        <button class="qp-btn" onclick="quickSkill('Python')">🐍 Python Skill</button>
-        <button class="qp-btn" onclick="quickSkill('React')">⚛️ React Skill</button>
-        <button class="qp-btn" onclick="quickSkill('Docker')">🐳 Docker Skill</button>
-        <button class="qp-btn" onclick="sendMessage('What skills should I learn for backend development?')">🗺️ Backend Path</button>
-        <button class="qp-btn" onclick="sendMessage('Give me a UI/UX design checklist')">🎨 Design Tips</button>
-      </div>
+      <div class="quick-prompts" id="quickPrompts" style="display: none;"></div>
 
       <div class="image-preview-container" id="imagePreviewContainer">
         <!-- Previews will be injected here -->
@@ -851,6 +841,9 @@
 
       <div class="input-wrapper">
         <div class="input-actions">
+          <select id="modelSelect" class="action-btn" style="width: auto; padding: 0 8px; font-family: var(--font-mono); font-size: 10px;" onchange="updateModelBadge()">
+            <option value="">Default</option>
+          </select>
           <button class="action-btn" onclick="triggerImageUpload()" title="Upload Image">
             📷
           </button>
@@ -858,7 +851,7 @@
         </div>
         <textarea
           id="messageInput"
-          placeholder="Command Beru… ask to master any skill, roadmap, or knowledge…"
+          placeholder="Command Beru…"
           rows="1"
           onkeydown="handleKey(event)"
           oninput="autoResize(this)"
@@ -867,10 +860,7 @@
           ▶
         </button>
       </div>
-      <div class="input-hint">
-        <span>Enter</span> to send · <span>Shift+Enter</span> for new line · 
-        <span>/skill &lt;topic&gt;</span> to master a skill
-      </div>
+
     </div>
   </main>
 
@@ -934,11 +924,9 @@
     input.style.height = 'auto';
   }
 
-  // ── Quick skill shortcut ─────────────────────────────────────
+  // ── Quick skill removal (AI handles it now) ──────────────────
   function quickSkill(topic) {
-    const prompt = `Provide a comprehensive mastery guide for: **${topic}**. 
-Include: Overview, Prerequisites, Hunter Rank difficulty, Core Concepts, Practical Steps with code examples, Best Practices, and Learning Resources.`;
-    sendMessage(prompt);
+    sendMessage(`I wish to master: ${topic}`);
   }
 
   // ── Main send function ────────────────────────────────────────
@@ -956,13 +944,15 @@ Include: Overview, Prerequisites, Hunter Rank difficulty, Core Concepts, Practic
     document.getElementById('sendBtn').disabled = true;
 
     try {
+      const selectedModel = document.getElementById('modelSelect').value;
       const res = await fetch(`${API_BASE}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
           message: text, 
           session_id: SESSION_ID,
-          image: imageToSend
+          image: imageToSend,
+          model: selectedModel || null
         }),
       });
 
@@ -991,7 +981,7 @@ Include: Overview, Prerequisites, Hunter Rank difficulty, Core Concepts, Practic
     const div = document.createElement('div');
     div.className = `message ${role}`;
 
-    const avatar = role === 'beru' ? '<img src="beru_avatar.png" style="width:100%;height:100%;object-fit:cover;border-radius:50%">' : '👤';
+    const avatar = role === 'beru' ? '<img src="images/Beru.jpg" style="width:100%;height:100%;object-fit:cover;border-radius:50%">' : '👤';
     const name = role === 'beru' ? 'BERU' : 'MY LORD';
 
     let imageHtml = '';
@@ -1013,10 +1003,25 @@ Include: Overview, Prerequisites, Hunter Rank difficulty, Core Concepts, Practic
 
   // ── Format message (basic markdown) ──────────────────────────
   function formatMessage(text) {
-    return text
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      // Code blocks
-      .replace(/```(\w*)\n?([\s\S]*?)```/g, '<pre><code>$2</code></pre>')
+    // Escape HTML but keep our specific tags later
+    let formatted = text
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    // Code blocks with copy button
+    formatted = formatted.replace(/```(\w*)\n?([\s\S]*?)```/g, (match, lang, code) => {
+      const id = 'code-' + Math.random().toString(36).slice(2, 9);
+      // We need to encode the code for the copy function to avoid quote issues
+      const escapedCode = btoa(code.trim()); 
+      return `
+        <pre>
+          <button class="copy-btn" onclick="copyToClipboard('${escapedCode}', this)" title="Copy Code">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 4v8a2 2 0 002 2h8M16 4v8a2 2 0 01-2 2h-8m10-10V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m10 10V20a2 2 0 01-2 2H6a2 2 0 01-2-2v-4a2 2 0 012-2h4"></path></svg>
+          </button>
+          <code>${code.trim()}</code>
+        </pre>`;
+    });
+
+    return formatted
       // Inline code
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       // Bold
@@ -1027,6 +1032,20 @@ Include: Overview, Prerequisites, Hunter Rank difficulty, Core Concepts, Practic
       .replace(/\n/g, '<br>');
   }
 
+  // ── Copy to clipboard ────────────────────────────────────────
+  function copyToClipboard(base64Code, btn) {
+    const code = atob(base64Code);
+    navigator.clipboard.writeText(code).then(() => {
+      const originalIcon = btn.innerHTML;
+      btn.innerHTML = '✓';
+      btn.classList.add('copied');
+      setTimeout(() => {
+        btn.innerHTML = originalIcon;
+        btn.classList.remove('copied');
+      }, 2000);
+    });
+  }
+
   // ── Typing indicator ─────────────────────────────────────────
   function showTyping() {
     const container = document.getElementById('messages');
@@ -1034,7 +1053,7 @@ Include: Overview, Prerequisites, Hunter Rank difficulty, Core Concepts, Practic
     div.className = 'typing-indicator';
     div.id = 'typing';
     div.innerHTML = `
-      <div class="msg-avatar" style="background:radial-gradient(circle,rgba(76,29,149,0.6),rgba(30,58,138,0.4));border:1.5px solid var(--purple-glow);box-shadow:var(--glow-purple);width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;overflow:hidden;"><img src="beru_avatar.png" style="width:100%;height:100%;object-fit:cover;"></div>
+      <div class="msg-avatar" style="background:radial-gradient(circle,rgba(76,29,149,0.6),rgba(30,58,138,0.4));border:1.5px solid var(--purple-glow);box-shadow:var(--glow-purple);width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;overflow:hidden;"><img src="/images/Beru.jpg" style="width:100%;height:100%;object-fit:cover;"></div>
       <div class="typing-dots">
         <div class="dot"></div><div class="dot"></div><div class="dot"></div>
       </div>
@@ -1143,7 +1162,45 @@ Include: Overview, Prerequisites, Hunter Rank difficulty, Core Concepts, Practic
     container.style.display = 'none';
   }
 
+  async function updateModelBadge() {
+    const select = document.getElementById('modelSelect');
+    const badge = document.getElementById('modelBadge');
+    const selectedText = select.options[select.selectedIndex].text;
+    
+    if (select.value) {
+      // Show the actual model name, cleaned up
+      badge.textContent = selectedText.split(':')[0].toUpperCase();
+      badge.title = selectedText; // Tooltip for full name
+    } else {
+      badge.textContent = 'AUTO';
+      badge.title = 'Default Model';
+    }
+  }
+
+  async function loadModels() {
+    try {
+      const res = await fetch(`${API_BASE}/api/models`);
+      const data = await res.json();
+      const select = document.getElementById('modelSelect');
+      
+      // Keep "Default" option
+      select.innerHTML = '<option value="">Default</option>';
+      
+      data.models.forEach(model => {
+        const opt = document.createElement('option');
+        opt.value = model;
+        opt.textContent = model;
+        select.appendChild(opt);
+      });
+      updateModelBadge();
+    } catch (err) {
+      console.error("Failed to load models", err);
+      document.getElementById('modelBadge').textContent = 'OFFLINE';
+    }
+  }
+
   checkHealth();
+  loadModels();
   setInterval(checkHealth, 30000);
 </script>
 

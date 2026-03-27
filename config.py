@@ -11,7 +11,9 @@ class Config:
     # ── LLM Settings ──────────────────────────────────────────────────────────
     # Set OPENAI_API_KEY to use GPT-4o-mini, otherwise falls back to Ollama
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
-    OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "llama2")
+    OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "gpt-oss:120b-cloud")
+    OLLAMA_API_KEY: str = os.getenv("OLLAMA_API_KEY", "")
+    OLLAMA_HOST: str = os.getenv("OLLAMA_HOST", "https://ollama.com")
 
     # ── Telegram Bot ──────────────────────────────────────────────────────────
     # Get token from: https://t.me/BotFather

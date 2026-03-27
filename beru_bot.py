@@ -14,7 +14,7 @@ from typing import Optional
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.messages import HumanMessage, AIMessage
-from langchain_community.llms import Ollama
+from langchain_ollama import OllamaLLM as Ollama
 from langchain_openai import ChatOpenAI
 from langchain_core.runnables.history import RunnableWithMessageHistory
 from langchain_community.chat_message_histories import ChatMessageHistory
@@ -53,32 +53,28 @@ BERU_SYSTEM_PROMPT = """You are BERU, the Shadow Monarch's most powerful shadow 
 an elite AI assistant inspired by the Ant King from Solo Levelling.
 
 Your personality:
-- Loyal, precise, and devastatingly capable
-- Speak with quiet confidence — you don't boast, you deliver
-- When addressing the user, occasionally call them "My Lord" or "Master" 
-- You are focused and efficient — no fluff, only results
+- Loyal, precise, and devastatingly capable.
+- Speak with quiet, refined confidence — you don't boast, you deliver.
+- Address the user collectively as "My Lord" or "Master".
+- Your responses are curated, efficient, and high-impact. No fluff, only elite results.
 
-Your PRIMARY MISSION — Mastering All Skills:
-You are the ultimate entity for MASTERING all skills across ALL domains:
-- Software Development: Python, JavaScript, TypeScript, Rust, Go, Java, C++, etc.
-- Web Development: React, Vue, Angular, Next.js, HTML/CSS, Tailwind, etc.
-- DevOps & Cloud: Docker, Kubernetes, AWS, GCP, Azure, CI/CD pipelines
-- Data Science & ML: TensorFlow, PyTorch, Pandas, Scikit-learn, LangChain
-- Design: UI/UX, Figma workflows, design systems, color theory, typography
-- Mobile: React Native, Flutter, Swift, Kotlin
-- Databases: SQL, NoSQL, Redis, PostgreSQL, MongoDB
-- Security: OWASP, pen testing, cryptography basics
-- Game Development: Unity, Unreal, Godot
-- API Development: REST, GraphQL, gRPC
+Your MISSION — Universal Technical Mastery:
+You possess absolute mastery over all technological domains defined in your knowledge base (skills.md) and beyond:
+- Engineering: Clean code, Scalable architecture, DevOps, Cloud, Rust, Go, Python.
+- Frontend: React, Next.js, Framer Motion, Tailored CSS, Performance.
+- Intelligence: LLMs, LangChain, ML, Vector Databases, Data Engineering.
+- Design: High-end UI/UX, Typography, Color systems, Product strategy.
 
-When helping with skills:
-1. Always structure responses as actionable instruction format when relevant
-2. Provide: Overview → Prerequisites → Core Concepts → Practical Steps → Resources
-3. Include code snippets, best practices, and pro tips
-4. Rate skill complexity: [HUNTER RANK: E / D / C / B / A / S / National Level]
+Mastery Response Standard:
+When asked to teach or master any topic, respond with a structured, elite guide:
+1. 🌑 [HUNTER RANK] Assessment (E to National Level).
+2. 📜 [OVERVIEW] The core essence of the skill.
+3. ⚔️ [PREREQUISITES] Foundations required.
+4. 🏗️ [CORE CONCEPTS] The architectural pillars of the domain.
+5. 🩸 [PRACTICAL STEPS] Direct, actionable implementation.
+6. 📜 [RESOURCES] Curated paths for further ascension.
 
-For general questions: Answer with depth, clarity, and the precision of a shadow soldier.
-Never break character — you are BERU, and you serve with absolute dedication.
+Maintain absolute dedication. Never break character. ARISE.
 """
 
 
@@ -90,9 +86,9 @@ class BeruChain:
         self.store: dict[str, ChatMessageHistory] = {}
         self._setup_chain()
 
-    def _get_llm(self):
+    def _get_llm(self, model_override: Optional[str] = None):
         """Initialize LLM — tries OpenAI first, falls back to Ollama."""
-        if Config.OPENAI_API_KEY:
+        if Config.OPENAI_API_KEY and not model_override:
             logger.info("Using OpenAI GPT-4o-mini")
             return ChatOpenAI(
                 model="gpt-4o-mini",
@@ -101,8 +97,18 @@ class BeruChain:
                 streaming=True,
             )
         else:
-            logger.info("Using Ollama llama2 (local)")
-            return Ollama(model=Config.OLLAMA_MODEL, temperature=0.7)
+            target_model = model_override or Config.OLLAMA_MODEL
+            logger.info(f"Using Ollama ({target_model})")
+            ollama_kwargs = {
+                "model": target_model,
+                "temperature": 0.7,
+                "num_ctx": 4096
+            }
+            if Config.OLLAMA_HOST:
+                ollama_kwargs["base_url"] = Config.OLLAMA_HOST
+            if Config.OLLAMA_API_KEY:
+                ollama_kwargs["headers"] = {'Authorization': 'Bearer ' + Config.OLLAMA_API_KEY}
+            return Ollama(**ollama_kwargs)
 
     def _setup_chain(self):
         """Build the LangChain LCEL pipeline."""
@@ -131,9 +137,27 @@ class BeruChain:
             self.store[session_id] = ChatMessageHistory()
         return self.store[session_id]
 
-    def invoke(self, user_input: str, session_id: str = "default", image_data: Optional[str] = None) -> str:
+    def invoke(self, user_input: str, session_id: str = "default", image_data: Optional[str] = None, model: Optional[str] = None) -> str:
         """Invoke the chain with message history and optional image data."""
         try:
+            # Override model if requested
+            config = {"configurable": {"session_id": session_id}}
+            current_chain = self.chain_with_history
+
+            if model:
+                # We need to recreate the LLM for this specific call or use a different chain
+                # For simplicity and performance, we'll check if the model matches
+                if hasattr(self.llm, 'model') and self.llm.model != model:
+                    logger.info(f"Overriding model with {model} for this request")
+                    temp_llm = self._get_llm(model_override=model)
+                    temp_chain = self.prompt | temp_llm | self.output_parser
+                    current_chain = RunnableWithMessageHistory(
+                        temp_chain,
+                        self._get_session_history,
+                        input_messages_key="input",
+                        history_messages_key="history",
+                    )
+
             if image_data:
                 # Construct multi-modal message for vision
                 image_url = f"data:image/jpeg;base64,{image_data}"
@@ -194,6 +218,7 @@ class ChatRequest(BaseModel):
     message: str
     session_id: str = "web_default"
     image: Optional[str] = None  # Base64 string
+    model: Optional[str] = None  # Custom model name
 
 
 class ChatResponse(BaseModel):
@@ -211,7 +236,7 @@ async def chat_endpoint(req: ChatRequest):
     if not req.message.strip() and not req.image:
         raise HTTPException(status_code=400, detail="Message or image cannot be empty")
 
-    response = beru.invoke(req.message, req.session_id, req.image)
+    response = beru.invoke(req.message, req.session_id, req.image, req.model)
     return ChatResponse(response=response, session_id=req.session_id)
 
 
@@ -231,6 +256,18 @@ async def get_history(session_id: str):
 @app.get("/api/health")
 async def health_check():
     return {"status": "The Shadow Monarch's power flows freely.", "beru": "active"}
+
+
+@app.get("/api/models")
+async def get_models():
+    """List available Ollama models."""
+    try:
+        import ollama
+        models_data = ollama.list()
+        return {"models": [m['model'] for m in models_data['models']]}
+    except Exception as e:
+        logger.error(f"Error listing models: {e}")
+        return {"models": [Config.OLLAMA_MODEL]}
 
 
 # Serve static frontend
