@@ -88,37 +88,47 @@ class BeruChain:
 
     def _get_llm(self, model_override: Optional[str] = None):
         """Initialize LLM — tries OpenAI first, falls back to Ollama."""
-        if Config.OPENAI_API_KEY and not model_override:
-            logger.info("Using OpenAI GPT-4o-mini")
-            return ChatOpenAI(
-                model="gpt-4o-mini",
-                api_key=Config.OPENAI_API_KEY,
-                temperature=0.7,
-                streaming=True,
-            )
-        else:
-            target_model = model_override or Config.OLLAMA_MODEL
-            logger.info(f"Using Ollama ({target_model})")
-            ollama_kwargs = {
-                "model": target_model,
-                "temperature": 0.7,
-                "num_ctx": 4096
+        use_openai = bool(Config.OPENAI_API_KEY and Config.OPENAI_API_KEY.strip())
+        if use_openai and not model_override:
+            try:
+                logger.info("Using OpenAI GPT-4o-mini")
+                return ChatOpenAI(
+                    model="gpt-4o-mini",
+                    api_key=Config.OPENAI_API_KEY,
+                    temperature=0.7,
+                    streaming=True,
+                )
+            except Exception as e:
+                logger.warning(
+                    f"OpenAI initialization failed: {e}. Falling back to Ollama."
+                )
+
+        target_model = model_override or Config.OLLAMA_MODEL
+        logger.info(f"Using Ollama ({target_model})")
+        ollama_kwargs = {
+            "model": target_model,
+            "temperature": 0.7,
+            "num_ctx": 4096,
+        }
+        if Config.OLLAMA_HOST:
+            ollama_kwargs["base_url"] = Config.OLLAMA_HOST
+        if Config.OLLAMA_API_KEY:
+            ollama_kwargs["headers"] = {
+                "Authorization": "Bearer " + Config.OLLAMA_API_KEY
             }
-            if Config.OLLAMA_HOST:
-                ollama_kwargs["base_url"] = Config.OLLAMA_HOST
-            if Config.OLLAMA_API_KEY:
-                ollama_kwargs["headers"] = {'Authorization': 'Bearer ' + Config.OLLAMA_API_KEY}
-            return Ollama(**ollama_kwargs)
+        return Ollama(**ollama_kwargs)
 
     def _setup_chain(self):
         """Build the LangChain LCEL pipeline."""
         self.llm = self._get_llm()
 
-        self.prompt = ChatPromptTemplate.from_messages([
-            ("system", BERU_SYSTEM_PROMPT),
-            MessagesPlaceholder(variable_name="history"),
-            ("human", "{input}"),
-        ])
+        self.prompt = ChatPromptTemplate.from_messages(
+            [
+                ("system", BERU_SYSTEM_PROMPT),
+                MessagesPlaceholder(variable_name="history"),
+                ("human", "{input}"),
+            ]
+        )
 
         self.output_parser = StrOutputParser()
         self.chain = self.prompt | self.llm | self.output_parser
@@ -137,7 +147,13 @@ class BeruChain:
             self.store[session_id] = ChatMessageHistory()
         return self.store[session_id]
 
-    def invoke(self, user_input: str, session_id: str = "default", image_data: Optional[str] = None, model: Optional[str] = None) -> str:
+    def invoke(
+        self,
+        user_input: str,
+        session_id: str = "default",
+        image_data: Optional[str] = None,
+        model: Optional[str] = None,
+    ) -> str:
         """Invoke the chain with message history and optional image data."""
         try:
             # Override model if requested
@@ -147,7 +163,7 @@ class BeruChain:
             if model:
                 # We need to recreate the LLM for this specific call or use a different chain
                 # For simplicity and performance, we'll check if the model matches
-                if hasattr(self.llm, 'model') and self.llm.model != model:
+                if hasattr(self.llm, "model") and self.llm.model != model:
                     logger.info(f"Overriding model with {model} for this request")
                     temp_llm = self._get_llm(model_override=model)
                     temp_chain = self.prompt | temp_llm | self.output_parser
@@ -170,7 +186,7 @@ class BeruChain:
             else:
                 human_message = user_input
 
-            response = self.chain_with_history.invoke(
+            response = current_chain.invoke(
                 {"input": human_message},
                 config={"configurable": {"session_id": session_id}},
             )
@@ -192,8 +208,10 @@ class BeruChain:
             return []
         msgs = self.store[session_id].messages
         return [
-            {"role": "user" if isinstance(m, HumanMessage) else "assistant",
-             "content": m.content}
+            {
+                "role": "user" if isinstance(m, HumanMessage) else "assistant",
+                "content": m.content,
+            }
             for m in msgs
         ]
 
@@ -263,8 +281,9 @@ async def get_models():
     """List available Ollama models."""
     try:
         import ollama
+
         models_data = ollama.list()
-        return {"models": [m['model'] for m in models_data['models']]}
+        return {"models": [m["model"] for m in models_data["models"]]}
     except Exception as e:
         logger.error(f"Error listing models: {e}")
         return {"models": [Config.OLLAMA_MODEL]}
@@ -312,7 +331,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "*/clear* — Wipe conversation memory\n"
         "*/status* — Check system status\n\n"
         "Or just... *talk to me*. I handle all queries.\n\n"
-        "_\"Even ants can be kings.\"_ — Beru"
+        '_"Even ants can be kings."_ — Beru'
     )
     await update.message.reply_text(help_text, parse_mode="Markdown")
 
@@ -329,14 +348,16 @@ async def skill_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     topic = " ".join(context.args)
     user_id = str(update.effective_user.id)
 
-    await update.message.reply_text(f"🌑 Summoning SKILL.MD for *{topic}*...", parse_mode="Markdown")
+    await update.message.reply_text(
+        f"🌑 Summoning SKILL.MD for *{topic}*...", parse_mode="Markdown"
+    )
 
     prompt = f"Generate a comprehensive SKILL.MD file for: {topic}. Include overview, prerequisites, core concepts, practical steps, code examples, and resources."
     response = beru.invoke(prompt, session_id=user_id)
 
     # Split long messages for Telegram's 4096 char limit
     if len(response) > 4000:
-        chunks = [response[i:i+4000] for i in range(0, len(response), 4000)]
+        chunks = [response[i : i + 4000] for i in range(0, len(response), 4000)]
         for chunk in chunks:
             await update.message.reply_text(chunk)
     else:
@@ -355,7 +376,11 @@ async def clear_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handle /status command."""
-    llm_type = "OpenAI GPT-4o-mini" if Config.OPENAI_API_KEY else f"Ollama ({Config.OLLAMA_MODEL})"
+    llm_type = (
+        "OpenAI GPT-4o-mini"
+        if Config.OPENAI_API_KEY
+        else f"Ollama ({Config.OLLAMA_MODEL})"
+    )
     await update.message.reply_text(
         f"⚔️ *BERU STATUS*\n\n"
         f"🟢 Shadow Realm: *Online*\n"
@@ -379,7 +404,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     response = beru.invoke(user_message, session_id=user_id)
 
     if len(response) > 4000:
-        chunks = [response[i:i+4000] for i in range(0, len(response), 4000)]
+        chunks = [response[i : i + 4000] for i in range(0, len(response), 4000)]
         for chunk in chunks:
             await update.message.reply_text(chunk)
     else:
@@ -423,7 +448,9 @@ def run_telegram_bot():
     application.add_handler(CommandHandler("skill", skill_command))
     application.add_handler(CommandHandler("clear", clear_command))
     application.add_handler(CommandHandler("status", status_command))
-    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+    application.add_handler(
+        MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message)
+    )
     application.add_handler(CallbackQueryHandler(button_callback))
 
     logger.info("🌑 Telegram bot ARISE — Beru is online.")
