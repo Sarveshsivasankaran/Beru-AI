@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MONARCH ASCENSION — BERU</title>
+  <link rel="icon" href="images/Beru.jpg" type="image/jpg">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700;900&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-deep: #050510;
+      --chamber: #0a0a1a;
+      --void: #020205;
+      --purple-glow: #7c3aed;
+      --text-main: #e2e8f0;
+      --text-dim: #94a3b8;
+      --font-title: 'Cinzel Decorative', serif;
+      --font-body: 'Inter', sans-serif;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg-deep);
+      font-family: var(--font-body);
+      color: var(--text-main);
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .auth-card {
+      background: var(--chamber);
+      border: 1px solid rgba(124,58,237,0.3);
+      padding: 64px 48px;
+      border-radius: 32px;
+      box-shadow: 0 0 60px rgba(124,58,237,0.15), inset 0 1px 0 rgba(168,85,247,0.1);
+      max-width: 480px;
+      width: 90%;
+      text-align: center;
+      animation: appear 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    @keyframes appear {
+      from { opacity: 0; transform: translateY(20px) scale(0.95); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .auth-logo {
+      width: 100px; height: 100px;
+      border-radius: 50%;
+      margin: 0 auto 32px;
+      border: 2px solid var(--purple-glow);
+      box-shadow: 0 0 30px rgba(124,58,237,0.4);
+      object-fit: cover;
+    }
+
+    .auth-title {
+      font-family: var(--font-title);
+      font-size: 32px;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 12px;
+      letter-spacing: 3px;
+    }
+
+    .auth-desc {
+      color: var(--text-dim);
+      font-size: 15px;
+      line-height: 1.6;
+      margin-bottom: 40px;
+    }
+
+    #googleBtnContainer {
+      display: flex;
+      justify-content: center;
+    }
+
+    .rune-field {
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(circle at 50% 50%, rgba(124,58,237,0.05) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: -1;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="rune-field"></div>
+
+  <div class="auth-card">
+    <img src="images/Beru.jpg" class="auth-logo">
+    <div class="auth-title">MONARCH ASCENSION</div>
+    <p class="auth-desc">Identify yourself, My Lord. The Shadow realm requires a monarch's signature to persist your mission records across time.</p>
+    <div id="googleBtnContainer"></div>
+  </div>
+
+  <script>
+    function handleCredentialResponse(response) {
+      fetch('/api/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id_token: response.credential })
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.status === 'success') {
+          window.location.href = '/';
+        } else {
+          alert("Sigil verification failed: " + data.detail);
+        }
+      })
+      .catch(err => console.error("Identity verification failure", err));
+    }
+
+    window.onload = async function() {
+      const btnContainer = document.getElementById("googleBtnContainer");
+      try {
+        const configRes = await fetch('/api/config');
+        const configData = await configRes.json();
+        const clientId = configData.google_client_id;
+
+        if (!clientId || clientId.includes("your-google-client-id")) {
+          btnContainer.innerHTML = `<div style="color: #ef4444; font-size: 14px; border: 1px dashed #ef4444; padding: 12px; border-radius: 12px; background: rgba(239,68,68,0.1);">
+            <p><strong>Sigil Missing:</strong> Google Client ID not found.</p>
+            <p style="font-size: 12px; margin-top: 4px;">Update your <code>.env</code> file to enable Ascension.</p>
+          </div>`;
+          return;
+        }
+
+        // Wait for Google script to be ready if needed
+        const initGoogle = () => {
+          if (typeof google !== 'undefined' && google.accounts && google.accounts.id) {
+            google.accounts.id.initialize({
+              client_id: clientId,
+              callback: handleCredentialResponse,
+              auto_select: true
+            });
+            google.accounts.id.renderButton(
+              btnContainer,
+              { theme: "filled_black", size: "large", shape: "pill", width: 300 }
+            );
+          } else {
+            setTimeout(initGoogle, 100);
+          }
+        };
+        initGoogle();
+
+      } catch (err) {
+        console.error("Failed to load configuration", err);
+        btnContainer.innerHTML = `<p style="color: #ef4444; font-size: 13px;">Shadow realm connection error. Check console.</p>`;
+      }
+    };
+  </script>
+</body>
+</html>

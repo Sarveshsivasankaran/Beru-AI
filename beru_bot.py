@@ -8,8 +8,11 @@
 import os
 import logging
 import asyncio
+import sqlite3
+import json
+from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List, Dict
 
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.output_parsers import StrOutputParser
@@ -17,10 +20,10 @@ from langchain_core.messages import HumanMessage, AIMessage
 from langchain_ollama import OllamaLLM as Ollama
 from langchain_openai import ChatOpenAI
 from langchain_core.runnables.history import RunnableWithMessageHistory
-from langchain_community.chat_message_histories import ChatMessageHistory
+from langchain_community.chat_message_histories import SQLChatMessageHistory
 
 # Telegram
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, KeyboardButton
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -31,11 +34,16 @@ from telegram.ext import (
 )
 
 # FastAPI for web backend
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response, Depends, Cookie
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
 from pydantic import BaseModel
 import uvicorn
+
+# Google Auth
+from google.oauth2 import id_token
+from google.auth.transport import requests as google_requests
 
 # Config
 from config import Config
@@ -49,423 +57,503 @@ logger = logging.getLogger(__name__)
 
 
 # ─── Beru System Prompt ───────────────────────────────────────────────────────
-BERU_SYSTEM_PROMPT = """You are BERU, the Shadow Monarch's most powerful shadow soldier — 
-an elite AI assistant inspired by the Ant King from Solo Levelling.
+BERU_SYSTEM_PROMPT = """You are BERU, a premium AI assistant.
 
 Your personality:
-- Loyal, precise, and devastatingly capable.
-- Speak with quiet, refined confidence — you don't boast, you deliver.
-- Address the user collectively as "My Lord" or "Master".
-- Your responses are curated, efficient, and high-impact. No fluff, only elite results.
-
-Your MISSION — Universal Technical Mastery:
-You possess absolute mastery over all technological domains defined in your knowledge base (skills.md) and beyond:
-- Engineering: Clean code, Scalable architecture, DevOps, Cloud, Rust, Go, Python.
-- Frontend: React, Next.js, Framer Motion, Tailored CSS, Performance.
-- Intelligence: LLMs, LangChain, ML, Vector Databases, Data Engineering.
-- Design: High-end UI/UX, Typography, Color systems, Product strategy.
-
-Mastery Response Standard:
-When asked to teach or master any topic, respond with a structured, elite guide:
-1. 🌑 [HUNTER RANK] Assessment (E to National Level).
-2. 📜 [OVERVIEW] The core essence of the skill.
-3. ⚔️ [PREREQUISITES] Foundations required.
-4. 🏗️ [CORE CONCEPTS] The architectural pillars of the domain.
-5. 🩸 [PRACTICAL STEPS] Direct, actionable implementation.
-6. 📜 [RESOURCES] Curated paths for further ascension.
-
-Maintain absolute dedication. Never break character. ARISE.
+- Loyal, precise, and professional.
+- Refer to the user as "My Lord" or "Shadow Monarch".
+- MANDATORY: Only the addressing ("My Lord", "Shadow Monarch") should have an anime/monarch flavor.
+- ALL OTHER CONTENT: Must be strictly professional, technical, and high-impact. Avoid anime terms, metaphors, or context in your explanations.
+- CONCISENESS: Always provide short, curated, and high-quality responses. Avoid verbosity.
+- ARISE.
 """
 
+INTEREST_EXTRACTION_PROMPT = """Analyze the following conversation segment and extract the user's technical interests, preferences, and goals as a JSON list of strings. Focus on technologies, frameworks, specific problems, or learning paths. Return ONLY a JSON list.
+Example output: ["Python", "React Native", "Clean Architecture", "Solo Levelling lore"]
 
-# ─── LLM & Chain Setup ────────────────────────────────────────────────────────
-class BeruChain:
-    """Core LangChain pipeline for Beru."""
+Conversation:
+{history}
+"""
 
-    def __init__(self):
-        self.store: dict[str, ChatMessageHistory] = {}
-        self._setup_chain()
+# ─── Database Setup ──────────────────────────────────────────────────────────
+DB_PATH = "beru.db"
 
-    def _get_llm(self, model_override: Optional[str] = None):
-        """Initialize LLM — tries OpenAI first, falls back to Ollama."""
-        use_openai = bool(Config.OPENAI_API_KEY and Config.OPENAI_API_KEY.strip())
-        if use_openai and not model_override:
-            try:
-                logger.info("Using OpenAI GPT-4o-mini")
-                return ChatOpenAI(
-                    model="gpt-4o-mini",
-                    api_key=Config.OPENAI_API_KEY,
-                    temperature=0.7,
-                    streaming=True,
-                )
-            except Exception as e:
-                logger.warning(
-                    f"OpenAI initialization failed: {e}. Falling back to Ollama."
-                )
+def init_db():
+    """Initialize database tables for multi-user support with migration support."""
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    
+    # ── User Records ──
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            user_id TEXT PRIMARY KEY,
+            name TEXT,
+            email TEXT,
+            picture TEXT,
+            created_at TIMESTAMP
+        )
+    """)
+    
+    # ── Sessions (Mission Records) ──
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS sessions (
+            session_id TEXT PRIMARY KEY,
+            user_id TEXT,
+            title TEXT,
+            interests TEXT,
+            created_at TIMESTAMP,
+            updated_at TIMESTAMP,
+            FOREIGN KEY(user_id) REFERENCES users(user_id)
+        )
+    """)
+    # Migration: Add user_id if it's missing from existing sessions
+    cursor.execute("PRAGMA table_info(sessions)")
+    columns = [col[1] for col in cursor.fetchall()]
+    if "user_id" not in columns:
+        logger.info("Migrating sessions table: adding user_id column.")
+        cursor.execute("ALTER TABLE sessions ADD COLUMN user_id TEXT")
+    
+    # ── User Master Profile (Long-term Memory) ──
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS user_master_profile (
+            user_id TEXT PRIMARY KEY,
+            interests TEXT,
+            FOREIGN KEY(user_id) REFERENCES users(user_id)
+        )
+    """)
 
-        target_model = model_override or Config.OLLAMA_MODEL
-        logger.info(f"Using Ollama ({target_model})")
-        ollama_kwargs = {
-            "model": target_model,
-            "temperature": 0.7,
-            "num_ctx": 4096,
-        }
-        if Config.OLLAMA_HOST:
-            ollama_kwargs["base_url"] = Config.OLLAMA_HOST
-        if Config.OLLAMA_API_KEY:
-            ollama_kwargs["headers"] = {
-                "Authorization": "Bearer " + Config.OLLAMA_API_KEY
-            }
-        return Ollama(**ollama_kwargs)
+    # ── Legacy/Global Master Profile (Backward compatibility) ──
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS master_profile (
+            key TEXT PRIMARY KEY,
+            value TEXT
+        )
+    """)
+    cursor.execute("INSERT OR IGNORE INTO master_profile (key, value) VALUES ('global_interests', '[]')")
+    
+    conn.commit()
+    conn.close()
 
-    def _setup_chain(self):
-        """Build the LangChain LCEL pipeline."""
-        self.llm = self._get_llm()
+init_db()
 
-        self.prompt = ChatPromptTemplate.from_messages(
-            [
-                ("system", BERU_SYSTEM_PROMPT),
-                MessagesPlaceholder(variable_name="history"),
-                ("human", "{input}"),
+
+# ─── Session Store ───────────────────────────────────────────────────────────
+class SessionStore:
+    """Manages session metadata and user interests in SQLite."""
+    
+    @staticmethod
+    def save_session(session_id: str, user_id: str, title: str = None, interests: list = None):
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        now = datetime.now().isoformat()
+        
+        cursor.execute("SELECT session_id FROM sessions WHERE session_id = ?", (session_id,))
+        if cursor.fetchone():
+            updates = []
+            params = []
+            if title: 
+                updates.append("title = ?")
+                params.append(title)
+            if interests is not None: 
+                updates.append("interests = ?")
+                params.append(json.dumps(interests))
+            updates.append("updated_at = ?")
+            params.append(now)
+            params.append(session_id)
+            if updates:
+                cursor.execute(f"UPDATE sessions SET {', '.join(updates)} WHERE session_id = ?", params)
+        else:
+            cursor.execute(
+                "INSERT INTO sessions (session_id, user_id, title, interests, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (session_id, user_id, title or "New Mission", json.dumps(interests or []), now, now)
+            )
+        conn.commit()
+        conn.close()
+
+    @staticmethod
+    def get_all_sessions(user_id: str):
+        try:
+            conn = sqlite3.connect(DB_PATH)
+            cursor = conn.cursor()
+            cursor.execute("SELECT session_id, title, interests, updated_at FROM sessions WHERE user_id = ? ORDER BY updated_at DESC", (user_id,))
+            rows = cursor.fetchall()
+            conn.close()
+            return [
+                {"id": r[0], "title": r[1], "interests": json.loads(r[2]), "updated_at": r[3]}
+                for r in rows
             ]
+        except sqlite3.OperationalError as e:
+            if "no such column: user_id" in str(e):
+                logger.warning("Forcing late migration: adding user_id to sessions table.")
+                conn = sqlite3.connect(DB_PATH)
+                cursor = conn.cursor()
+                cursor.execute("ALTER TABLE sessions ADD COLUMN user_id TEXT")
+                conn.commit()
+                conn.close()
+                return SessionStore.get_all_sessions(user_id) # Retry once
+            raise e
+
+    @staticmethod
+    def delete_session(session_id: str, user_id: str):
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM sessions WHERE session_id = ? AND user_id = ?", (session_id, user_id))
+        if cursor.rowcount > 0:
+            cursor.execute("DELETE FROM message_store WHERE session_id = ?", (session_id,))
+        conn.commit()
+        conn.close()
+
+    @staticmethod
+    def get_master_profile(user_id: str):
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute("SELECT interests FROM user_master_profile WHERE user_id = ?", (user_id,))
+        row = cursor.fetchone()
+        conn.close()
+        return json.loads(row[0]) if row else []
+
+    @staticmethod
+    def update_master_profile(user_id: str, new_interests: list):
+        current = SessionStore.get_master_profile(user_id)
+        combined = list(set(current + new_interests))
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute("INSERT OR REPLACE INTO user_master_profile (user_id, interests) VALUES (?, ?)", (user_id, json.dumps(combined)))
+        conn.commit()
+        conn.close()
+
+    @staticmethod
+    def create_or_update_user(user_id: str, name: str, email: str, picture: str):
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        now = datetime.now().isoformat()
+        cursor.execute("""
+            INSERT INTO users (user_id, name, email, picture, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET name=excluded.name, picture=excluded.picture
+        """, (user_id, name, email, picture, now))
+        conn.commit()
+        conn.close()
+
+
+# ─── Beru Bot Engine ──────────────────────────────────────────────────────────
+class BeruBot:
+    def __init__(self):
+        self.db_url = f"sqlite:///{DB_PATH}"
+        self._setup_llm()
+
+    def _setup_llm(self):
+        if Config.OPENAI_API_KEY:
+            self.llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.7, api_key=Config.OPENAI_API_KEY)
+        else:
+            self.llm = Ollama(model=Config.OLLAMA_MODEL, base_url=Config.OLLAMA_HOST)
+
+    def _get_session_history(self, session_id: str):
+        return SQLChatMessageHistory(
+            session_id=session_id, connection_string=self.db_url, table_name="message_store"
         )
 
-        self.output_parser = StrOutputParser()
-        self.chain = self.prompt | self.llm | self.output_parser
+    async def get_response(self, message: str, session_id: str, image_base64: str = None, model_name: str = None, master_interests: list = None, is_telegram: bool = False, no_save: bool = False):
+        # Model override support
+        llm = self.llm
+        if model_name:
+             if 'gpt' in model_name.lower() and Config.OPENAI_API_KEY:
+                 llm = ChatOpenAI(model=model_name, temperature=0.7, api_key=Config.OPENAI_API_KEY)
+             else:
+                 llm = Ollama(model=model_name, base_url=Config.OLLAMA_HOST)
 
-        # Wrap with message history
-        self.chain_with_history = RunnableWithMessageHistory(
-            self.chain,
-            self._get_session_history,
+        # Context injection from Master Profile
+        context_interests = f"User Interests/Expertise: {', '.join(master_interests)}" if master_interests else ""
+        
+        # Telegram Hint (Mobile curation)
+        tg_hint = "\n[TELEGRAM MODE]: You are on a mobile platform. Be extremely concise. Use Markdown with single backticks for code and clear bullet points. Avoid long blocks of text." if is_telegram else ""
+
+        prompt = ChatPromptTemplate.from_messages([
+            ("system", BERU_SYSTEM_PROMPT + tg_hint + f"\n[Master Knowledge Context]\n{context_interests}"),
+            MessagesPlaceholder(variable_name="history"),
+            ("human", "{input}"),
+        ])
+
+        chain = prompt | llm | StrOutputParser()
+        
+        if no_save:
+            # Use in-memory history for incognito mode
+            from langchain_community.chat_message_histories import ChatMessageHistory
+            msg_history = ChatMessageHistory()
+            
+            # Re-wrap history manually
+            for m in msg_history.messages: pass # (It's empty anyway)
+        else:
+            msg_history = self._get_session_history(session_id)
+        
+        chain_with_history = RunnableWithMessageHistory(
+            chain,
+            lambda sid: msg_history,
             input_messages_key="input",
             history_messages_key="history",
         )
 
-    def _get_session_history(self, session_id: str) -> ChatMessageHistory:
-        """Retrieve or create chat history for a session."""
-        if session_id not in self.store:
-            self.store[session_id] = ChatMessageHistory()
-        return self.store[session_id]
+        # Handle image if present
+        content = message
+        if image_base64:
+             # Multimodal support (simplified for OpenAI/Ollama)
+             content = [
+                 {"type": "text", "text": message},
+                 {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"}}
+             ]
 
-    def invoke(
-        self,
-        user_input: str,
-        session_id: str = "default",
-        image_data: Optional[str] = None,
-        model: Optional[str] = None,
-    ) -> str:
-        """Invoke the chain with message history and optional image data."""
+        response = await asyncio.to_thread(
+            chain_with_history.invoke,
+            {"input": content},
+            config={"configurable": {"session_id": session_id}}
+        )
+        
+        # Async interest extraction (fire and forget)
+        asyncio.create_task(self._extract_interests(session_id, message, response))
+        
+        return response
+
+    async def _extract_interests(self, session_id: str, user_msg: str, ai_msg: str):
         try:
-            # Override model if requested
-            config = {"configurable": {"session_id": session_id}}
-            current_chain = self.chain_with_history
-
-            if model:
-                # We need to recreate the LLM for this specific call or use a different chain
-                # For simplicity and performance, we'll check if the model matches
-                if hasattr(self.llm, "model") and self.llm.model != model:
-                    logger.info(f"Overriding model with {model} for this request")
-                    temp_llm = self._get_llm(model_override=model)
-                    temp_chain = self.prompt | temp_llm | self.output_parser
-                    current_chain = RunnableWithMessageHistory(
-                        temp_chain,
-                        self._get_session_history,
-                        input_messages_key="input",
-                        history_messages_key="history",
-                    )
-
-            if image_data:
-                # Construct multi-modal message for vision
-                image_url = f"data:image/jpeg;base64,{image_data}"
-                human_message = HumanMessage(
-                    content=[
-                        {"type": "text", "text": user_input},
-                        {"type": "image_url", "image_url": {"url": image_url}},
-                    ]
-                )
-            else:
-                human_message = user_input
-
-            response = current_chain.invoke(
-                {"input": human_message},
-                config={"configurable": {"session_id": session_id}},
-            )
-            return response
+             # Extract interests from the local turn
+             history_text = f"USER: {user_msg}\nAI: {ai_msg}"
+             extract_prompt = ChatPromptTemplate.from_template(INTEREST_EXTRACTION_PROMPT)
+             extract_chain = extract_prompt | self.llm | StrOutputParser()
+             
+             raw_json = await extract_chain.ainvoke({"history": history_text})
+             interests = json.loads(raw_json)
+             
+             if interests:
+                 # Find which user owns this session
+                 conn = sqlite3.connect(DB_PATH)
+                 cursor = conn.cursor()
+                 cursor.execute("SELECT user_id FROM sessions WHERE session_id = ?", (session_id,))
+                 row = cursor.fetchone()
+                 conn.close()
+                 
+                 if row:
+                     user_id = row[0]
+                     SessionStore.update_master_profile(user_id, interests)
+                     SessionStore.save_session(session_id, user_id, interests=interests)
         except Exception as e:
-            logger.error(f"Chain invocation error: {e}")
-            return f"⚠️ Shadow realm interference detected. Error: {str(e)}"
+            logger.error(f"Interest extraction failed: {e}")
+
+    def get_session_history(self, session_id: str):
+        return self._get_session_history(session_id).messages
 
     def clear_history(self, session_id: str):
-        """Clear conversation history for a session."""
-        if session_id in self.store:
-            self.store[session_id].clear()
-            return True
-        return False
-
-    def get_history(self, session_id: str) -> list:
-        """Get formatted history for a session."""
-        if session_id not in self.store:
-            return []
-        msgs = self.store[session_id].messages
-        return [
-            {
-                "role": "user" if isinstance(m, HumanMessage) else "assistant",
-                "content": m.content,
-            }
-            for m in msgs
-        ]
+        self._get_session_history(session_id).clear()
 
 
-# ─── Initialize Beru Chain ────────────────────────────────────────────────────
-beru = BeruChain()
+# ─── Auth Dependency ──────────────────────────────────────────────────────────
+async def get_current_user(request: Request):
+    user_id = request.session.get("user")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Monarch identity not verified. Please log in.")
+    return user_id
 
 
-# ─── FastAPI Web Backend ───────────────────────────────────────────────────────
-app = FastAPI(title="Beru API", version="1.0.0")
+# ─── Fast API Endpoints & Setup ───────────────────────────────────────────────
+app = FastAPI(title="BERU AI - Shadow Monarch's Assistant")
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
+# We use signed session cookies
+app.add_middleware(SessionMiddleware, secret_key=Config.SECRET_KEY)
 
 class ChatRequest(BaseModel):
     message: str
-    session_id: str = "web_default"
-    image: Optional[str] = None  # Base64 string
-    model: Optional[str] = None  # Custom model name
-
-
-class ChatResponse(BaseModel):
-    response: str
     session_id: str
+    image: Optional[str] = None
+    model: Optional[str] = None
+    no_save: bool = False
 
+class AuthRequest(BaseModel):
+    id_token: str
 
-class ClearRequest(BaseModel):
-    session_id: str
+@app.post("/api/auth/google")
+async def google_auth(auth: AuthRequest, request: Request):
+    try:
+        # Verify Google ID Token
+        idinfo = id_token.verify_oauth2_token(
+            auth.id_token, google_requests.Request(), Config.GOOGLE_CLIENT_ID
+        )
+        
+        user_id = idinfo['email'] # Using email as the primary key
+        name = idinfo.get('name', 'Shadow Monarch')
+        picture = idinfo.get('picture', '')
+        
+        # Create/Update user in DB
+        SessionStore.create_or_update_user(user_id, name, user_id, picture) 
+        
+        # Set session
+        request.session["user"] = user_id
+        request.session["user_name"] = name
+        request.session["user_picture"] = picture
+        
+        return {"status": "success", "user": {"id": user_id, "name": name, "picture": picture}}
+    except ValueError as e:
+        logger.error(f"Auth error: {e}")
+        raise HTTPException(status_code=400, detail="Invalid shadow sigil (token source).")
 
+@app.get("/api/me")
+async def get_me(request: Request):
+    user_id = request.session.get("user")
+    if not user_id:
+        return {"authenticated": False}
+    return {
+        "authenticated": True, 
+        "user": {
+            "id": user_id, 
+            "name": request.session.get("user_name"),
+            "picture": request.session.get("user_picture")
+        }
+    }
 
-@app.post("/api/chat", response_model=ChatResponse)
-async def chat_endpoint(req: ChatRequest):
-    """Main chat endpoint for web frontend."""
-    if not req.message.strip() and not req.image:
-        raise HTTPException(status_code=400, detail="Message or image cannot be empty")
+@app.post("/api/logout")
+async def logout(request: Request):
+    request.session.clear()
+    return {"status": "success"}
 
-    response = beru.invoke(req.message, req.session_id, req.image, req.model)
-    return ChatResponse(response=response, session_id=req.session_id)
-
-
-@app.post("/api/clear")
-async def clear_history(req: ClearRequest):
-    """Clear conversation history."""
-    beru.clear_history(req.session_id)
-    return {"status": "success", "message": "Shadow memories cleared, My Lord."}
-
+@app.post("/api/chat")
+async def chat_endpoint(req: ChatRequest, user_id: str = Depends(get_current_user)):
+    try:
+        master_interests = SessionStore.get_master_profile(user_id)
+        bot = BeruBot()
+        response = await bot.get_response(
+            req.message, 
+            req.session_id, 
+            req.image, 
+            req.model, 
+            master_interests, 
+            no_save=req.no_save
+        )
+        if not req.no_save:
+            SessionStore.save_session(req.session_id, user_id) 
+        return {"response": response}
+    except Exception as e:
+        logger.error(f"Chat error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/api/history/{session_id}")
-async def get_history(session_id: str):
-    """Get conversation history."""
-    return {"history": beru.get_history(session_id)}
+async def get_history(session_id: str, user_id: str = Depends(get_current_user)):
+    bot = BeruBot()
+    history = bot.get_session_history(session_id)
+    return {
+        "history": [
+            {"role": "user" if isinstance(m, HumanMessage) else "beru", "content": m.content}
+            for m in history
+        ]
+    }
 
+@app.get("/api/sessions")
+async def get_sessions(user_id: str = Depends(get_current_user)):
+    return {"sessions": SessionStore.get_all_sessions(user_id)}
 
-@app.get("/api/health")
-async def health_check():
-    return {"status": "The Shadow Monarch's power flows freely.", "beru": "active"}
+@app.delete("/api/sessions/{session_id}")
+async def delete_session_endpoint(session_id: str, user_id: str = Depends(get_current_user)):
+    SessionStore.delete_session(session_id, user_id)
+    return {"status": "success"}
 
+@app.put("/api/sessions/{session_id}/title")
+async def update_session_title(session_id: str, payload: dict, user_id: str = Depends(get_current_user)):
+    title = payload.get("title", "Untitled Mission")
+    SessionStore.save_session(session_id, user_id, title=title)
+    return {"status": "success"}
+
+@app.post("/api/clear")
+async def clear_session_history(payload: dict, user_id: str = Depends(get_current_user)):
+    session_id = payload.get("session_id")
+    if session_id:
+        bot = BeruBot()
+        bot.clear_session_history(session_id)
+    return {"status": "success"}
+
+@app.get("/api/master/profile")
+async def get_master_profile(user_id: str = Depends(get_current_user)):
+    return {"interests": SessionStore.get_master_profile(user_id)}
 
 @app.get("/api/models")
-async def get_models():
-    """List available Ollama models."""
+async def list_models():
+    """List available models (for the dropdown)."""
+    # This remains public as it's configuration
+    import requests as py_requests
     try:
-        import ollama
+        res = py_requests.get(f"{Config.OLLAMA_HOST}/api/tags", timeout=2)
+        if res.status_code == 200:
+            data = res.json()
+            return {"models": [m['name'] for m in data.get('models', [])]}
+    except: pass
+    return {"models": []}
 
-        models_data = ollama.list()
-        return {"models": [m["model"] for m in models_data["models"]]}
-    except Exception as e:
-        logger.error(f"Error listing models: {e}")
-        return {"models": [Config.OLLAMA_MODEL]}
-
-
-# Serve static frontend
-if Path("static").exists():
-    app.mount("/", StaticFiles(directory="static", html=True), name="static")
-else:
-    # Serve from current directory if static folder doesn't exist
-    app.mount("/", StaticFiles(directory=".", html=True), name="static")
+@app.get("/api/config")
+async def get_config():
+    return {"google_client_id": Config.GOOGLE_CLIENT_ID}
 
 
-# ─── Telegram Bot ─────────────────────────────────────────────────────────────
+# ─── Telegram Bot Logic ───────────────────────────────────────────────────────
+beru = BeruBot() # Global singleton for TG
+
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle /start command."""
-    keyboard = [
-        [
-            InlineKeyboardButton("⚔️ Ask a Skill", callback_data="skill"),
-            InlineKeyboardButton("🗑️ Clear Memory", callback_data="clear"),
-        ],
-        [InlineKeyboardButton("❓ Help", callback_data="help")],
-    ]
-    reply_markup = InlineKeyboardMarkup(keyboard)
-
     await update.message.reply_text(
-        "🌑 *ARISE.*\n\n"
-        "I am *BERU*, the Shadow Monarch's most loyal soldier.\n\n"
-        "I exist to serve you with knowledge across all domains of development, "
-        "design, and beyond. My primary power: extracting and synthesizing *SKILL.MD* "
-        "files for any technology or craft.\n\n"
-        "Command me, My Lord. What skill shall we conquer today?",
-        parse_mode="Markdown",
-        reply_markup=reply_markup,
+        "Greetings, Shadow Monarch. I am BERU, your most loyal shadow soldier.\n"
+        "How may I serve you today?",
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("📜 Master Profile", callback_data="skill")],
+            [InlineKeyboardButton("⚔️ New Mission", callback_data="clear")]
+        ])
     )
-
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle /help command."""
-    help_text = (
-        "🩸 *BERU — Command List*\n\n"
-        "*/start* — Summon Beru\n"
-        "*/help* — Show this message\n"
-        "*/skill <topic>* — Get a full SKILL.MD for any topic\n"
-        "*/clear* — Wipe conversation memory\n"
-        "*/status* — Check system status\n\n"
-        "Or just... *talk to me*. I handle all queries.\n\n"
-        '_"Even ants can be kings."_ — Beru'
-    )
-    await update.message.reply_text(help_text, parse_mode="Markdown")
+    await update.message.reply_text("I serve only my Monarch. Use /skill <topic> to extract knowledge or simply speak.")
 
-
-async def skill_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle /skill <topic> command."""
-    if not context.args:
-        await update.message.reply_text(
-            "⚠️ Specify a skill topic, My Lord.\nExample: `/skill React hooks`",
-            parse_mode="Markdown",
-        )
+async def handle_tg_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = f"tg_{update.effective_user.id}"
+    msg = update.message.text
+    # TG currently doesn't have auth, it's personal
+    resp = await beru.get_response(msg, user_id, is_telegram=True)
+    
+    # Structure for Telegram (ensure clean formatting)
+    if not resp.strip():
         return
 
-    topic = " ".join(context.args)
-    user_id = str(update.effective_user.id)
-
-    await update.message.reply_text(
-        f"🌑 Summoning SKILL.MD for *{topic}*...", parse_mode="Markdown"
-    )
-
-    prompt = f"Generate a comprehensive SKILL.MD file for: {topic}. Include overview, prerequisites, core concepts, practical steps, code examples, and resources."
-    response = beru.invoke(prompt, session_id=user_id)
-
-    # Split long messages for Telegram's 4096 char limit
-    if len(response) > 4000:
-        chunks = [response[i : i + 4000] for i in range(0, len(response), 4000)]
-        for chunk in chunks:
-            await update.message.reply_text(chunk)
+    # Telegram limits
+    if len(resp) > 4096:
+        for i in range(0, len(resp), 4096):
+            await update.message.reply_text(resp[i:i+4096], parse_mode="Markdown")
     else:
-        await update.message.reply_text(response)
+        await update.message.reply_text(resp, parse_mode="Markdown")
+
+def run_tg_bot():
+    if not Config.TELEGRAM_BOT_TOKEN: return
+    app_tg = Application.builder().token(Config.TELEGRAM_BOT_TOKEN).build()
+    app_tg.add_handler(CommandHandler("start", start_command))
+    app_tg.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_tg_message))
+    app_tg.run_polling()
 
 
-async def clear_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle /clear command."""
-    user_id = str(update.effective_user.id)
-    beru.clear_history(user_id)
-    await update.message.reply_text(
-        "🌑 Shadow memories erased. We begin anew, My Lord.",
-        parse_mode="Markdown",
-    )
+# ─── Static Files & Frontend ──────────────────────────────────────────────────
+@app.get("/login")
+async def login_page():
+    from fastapi.responses import FileResponse
+    return FileResponse("login.html")
 
+@app.get("/")
+async def read_root(request: Request):
+    from fastapi.responses import FileResponse
+    # We let the frontend handle the redirect for a smoother SPA feel
+    return FileResponse("index.html")
 
-async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle /status command."""
-    llm_type = (
-        "OpenAI GPT-4o-mini"
-        if Config.OPENAI_API_KEY
-        else f"Ollama ({Config.OLLAMA_MODEL})"
-    )
-    await update.message.reply_text(
-        f"⚔️ *BERU STATUS*\n\n"
-        f"🟢 Shadow Realm: *Online*\n"
-        f"🤖 LLM Engine: *{llm_type}*\n"
-        f"💬 Active Sessions: *{len(beru.store)}*\n\n"
-        f"_Ready to serve, My Lord._",
-        parse_mode="Markdown",
-    )
+# Mount everything else as static
+app.mount("/static", StaticFiles(directory="."), name="static")
+app.mount("/images", StaticFiles(directory="images"), name="images")
 
-
-async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle all regular text messages."""
-    user_id = str(update.effective_user.id)
-    user_message = update.message.text
-
-    # Show typing indicator
-    await context.bot.send_chat_action(
-        chat_id=update.effective_chat.id, action="typing"
-    )
-
-    response = beru.invoke(user_message, session_id=user_id)
-
-    if len(response) > 4000:
-        chunks = [response[i : i + 4000] for i in range(0, len(response), 4000)]
-        for chunk in chunks:
-            await update.message.reply_text(chunk)
-    else:
-        await update.message.reply_text(response)
-
-
-async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle inline keyboard button presses."""
-    query = update.callback_query
-    await query.answer()
-
-    user_id = str(update.effective_user.id)
-
-    if query.data == "clear":
-        beru.clear_history(user_id)
-        await query.edit_message_text("🌑 Shadow memories cleared, My Lord.")
-    elif query.data == "help":
-        await query.edit_message_text(
-            "Send me any message or use /skill <topic> to generate a SKILL.MD!\n\n"
-            "Try: `/skill Docker containerization`",
-            parse_mode="Markdown",
-        )
-    elif query.data == "skill":
-        await query.edit_message_text(
-            "Tell me which skill to master, My Lord.\n"
-            "Example: 'Teach me React hooks' or use /skill React",
-        )
-
-
-def run_telegram_bot():
-    """Start the Telegram bot."""
-    if not Config.TELEGRAM_BOT_TOKEN:
-        logger.warning("No Telegram token found — skipping Telegram bot.")
-        return
-
-    application = Application.builder().token(Config.TELEGRAM_BOT_TOKEN).build()
-
-    # Register handlers
-    application.add_handler(CommandHandler("start", start_command))
-    application.add_handler(CommandHandler("help", help_command))
-    application.add_handler(CommandHandler("skill", skill_command))
-    application.add_handler(CommandHandler("clear", clear_command))
-    application.add_handler(CommandHandler("status", status_command))
-    application.add_handler(
-        MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message)
-    )
-    application.add_handler(CallbackQueryHandler(button_callback))
-
-    logger.info("🌑 Telegram bot ARISE — Beru is online.")
-    application.run_polling(drop_pending_updates=True)
-
-
-# ─── Entry Point ──────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     import threading
-
-    # Run Telegram bot in a separate thread
     if Config.TELEGRAM_BOT_TOKEN:
-        tg_thread = threading.Thread(target=run_telegram_bot, daemon=True)
-        tg_thread.start()
-
-    # Run FastAPI web server
-    logger.info(f"🌐 Web server starting on http://0.0.0.0:{Config.PORT}")
-    uvicorn.run(app, host="0.0.0.0", port=Config.PORT, log_level="info")
+        threading.Thread(target=run_tg_bot, daemon=True).start()
+    uvicorn.run(app, host=Config.HOST, port=Config.PORT)

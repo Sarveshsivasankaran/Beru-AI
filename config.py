@@ -12,7 +12,7 @@ class Config:
     # ── LLM Settings ──────────────────────────────────────────────────────────
     # Set OPENAI_API_KEY to use GPT-4o-mini, otherwise falls back to Ollama
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "").strip()
-    OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "gpt-oss:120b-cloud").strip()
+    OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "kimi-k2.5:cloud").strip()
     OLLAMA_API_KEY: str = os.getenv("OLLAMA_API_KEY", "").strip()
     OLLAMA_HOST: str = os.getenv("OLLAMA_HOST", "https://ollama.com").strip()
 
@@ -26,3 +26,8 @@ class Config:
 
     # ── Memory Settings ───────────────────────────────────────────────────────
     MAX_HISTORY_MESSAGES: int = int(os.getenv("MAX_HISTORY_MESSAGES", "20"))
+    SECRET_KEY: str = os.getenv("SECRET_KEY", "beru-shadow-monarch-secret-key-999")
+
+    # ── Google Auth ───────────────────────────────────────────────────────────
+    # Get from: https://console.cloud.google.com/
+    GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "")
