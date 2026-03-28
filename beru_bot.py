@@ -68,8 +68,9 @@ Your personality:
 - ARISE.
 """
 
-INTEREST_EXTRACTION_PROMPT = """Analyze the following conversation segment and extract the user's technical interests, preferences, and goals as a JSON list of strings. Focus on technologies, frameworks, specific problems, or learning paths. Return ONLY a JSON list.
-Example output: ["Python", "React Native", "Clean Architecture", "Solo Levelling lore"]
+INTEREST_EXTRACTION_PROMPT = """Analyze the following conversation segment and extract the user's technical interests, expertise, project goals, and preferences. 
+Return ONLY a JSON list of strings representing these attributes. Focus on things that should be remembered forever.
+Example output: ["React Expert", "Prefers Python for backend", "Working on a Solo Levelling game", "Understands System Design"]
 
 Conversation:
 {history}
@@ -314,27 +315,34 @@ class BeruBot:
         return response
 
     async def _extract_interests(self, session_id: str, user_msg: str, ai_msg: str):
+        """Extract information and save to Master Profile for permanent memory."""
         try:
-             # Extract interests from the local turn
+             # Identify current user
+             conn = sqlite3.connect(DB_PATH)
+             cursor = conn.cursor()
+             cursor.execute("SELECT user_id FROM sessions WHERE session_id = ?", (session_id,))
+             row = cursor.fetchone()
+             conn.close()
+             
+             if not row: return # Cannot attribute to user
+             user_id = row[0]
+
+             # Extract from current turn
              history_text = f"USER: {user_msg}\nAI: {ai_msg}"
-             extract_prompt = ChatPromptTemplate.from_template(INTEREST_EXTRACTION_PROMPT)
-             extract_chain = extract_prompt | self.llm | StrOutputParser()
+             extract_chain = ChatPromptTemplate.from_template(INTEREST_EXTRACTION_PROMPT) | self.llm | StrOutputParser()
              
-             raw_json = await extract_chain.ainvoke({"history": history_text})
-             interests = json.loads(raw_json)
+             # Clean JSON string (strip markdown if model adds it)
+             raw_resp = await extract_chain.ainvoke({"history": history_text})
+             raw_resp = raw_resp.strip().replace('```json', '').replace('```', '')
              
-             if interests:
-                 # Find which user owns this session
-                 conn = sqlite3.connect(DB_PATH)
-                 cursor = conn.cursor()
-                 cursor.execute("SELECT user_id FROM sessions WHERE session_id = ?", (session_id,))
-                 row = cursor.fetchone()
-                 conn.close()
-                 
-                 if row:
-                     user_id = row[0]
-                     SessionStore.update_master_profile(user_id, interests)
-                     SessionStore.save_session(session_id, user_id, interests=interests)
+             try:
+                 new_info = json.loads(raw_resp)
+                 if new_info and isinstance(new_info, list):
+                     logger.info(f"Extracted permanent traits for {user_id}: {new_info}")
+                     SessionStore.update_master_profile(user_id, new_info)
+             except json.JSONDecodeError:
+                 logger.error(f"Failed to parse interests JSON: {raw_resp}")
+
         except Exception as e:
             logger.error(f"Interest extraction failed: {e}")
 

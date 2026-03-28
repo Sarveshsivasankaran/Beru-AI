@@ -258,8 +258,20 @@
     .nav-item:hover {
       background: rgba(255,255,255,0.05);
     }
-    .nav-item svg {
+    .nav-item svg, .nav-item img {
       opacity: 0.7;
+      flex-shrink: 0;
+    }
+    .nav-item.incognito-nav-item {
+      padding: 4px 10px;
+      gap: 0px;
+    }
+    .nav-item.incognito-nav-item img {
+      width: 82px !important;
+      height: 42px !important;
+      opacity: 1;
+      margin-left: -30px;
+      margin-right: -20px;
     }
 
     .sidebar-section-label {
@@ -880,41 +892,41 @@
       background: rgba(124,58,237,0.1);
       border-color: var(--purple-glow);
     }
-    .user-menu {
-      position: absolute;
-      bottom: calc(100% + 10px);
-      left: 0; right: 0;
-      background: var(--chamber);
-      border: 1px solid var(--purple-glow);
+    .user-footer-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+    }
+    .user-profile {
+      flex: 1;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(124,58,237,0.1);
       border-radius: 12px;
-      box-shadow: 0 -10px 30px rgba(0,0,0,0.5);
-      padding: 10px;
-      display: none;
-      z-index: 1000;
-      animation: menu-pop 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-    }
-    @keyframes menu-pop {
-      from { transform: translateY(10px) scale(0.95); opacity: 0; }
-      to { transform: translateY(0) scale(1); opacity: 1; }
-    }
-    .user-menu.active { display: block; }
-    .menu-item {
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 13px;
-      color: var(--text-main);
+      padding: 10px 14px;
       display: flex;
       align-items: center;
       gap: 12px;
       transition: all 0.2s;
+    }
+    .logout-btn {
+      width: 42px; height: 42px;
+      border-radius: 12px;
+      background: rgba(248,113,113,0.05);
+      border: 1px solid rgba(248,113,113,0.2);
+      color: #f87171;
+      display: flex; align-items: center; justify-content: center;
       cursor: pointer;
+      transition: all 0.2s;
+      flex-shrink: 0;
     }
-    .menu-item:hover {
-      background: rgba(124,58,237,0.15);
-      color: var(--purple-bright);
+    .logout-btn:hover {
+      background: rgba(248,113,113,0.15);
+      border-color: #f87171;
+      transform: scale(1.05);
+      box-shadow: 0 0 15px rgba(248,113,113,0.2);
     }
-    .menu-item.logout { color: #f87171; border: 1px solid rgba(248,113,113,0.2); margin-top: 4px; }
-    .menu-item.logout:hover { background: rgba(248,113,113,0.1); }
+    .logout-btn svg { width: 18px; height: 18px; }
 
     /* Incognito Mode UI (Claude Inspiration) */
     body.incognito-mode {
@@ -1067,8 +1079,8 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>New Chat</span>
       </div>
-      <div class="nav-item incognito-btn" onclick="toggleIncognito()">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+      <div class="nav-item incognito-btn incognito-nav-item" onclick="toggleIncognito()">
+        <img src="images/Incognito_logo.png" alt="Incognito">
         <span id="incognitoText">Incognito Chat</span>
       </div>
     </div>
@@ -1079,25 +1091,19 @@
     </div>
 
     <div class="sidebar-footer">
-      <div id="userMenu" class="user-menu">
-        <div class="menu-item" onclick="location.reload()">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 019-9 9.75 9.75 0 016.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 01-9 9 9.75 9.75 0 01-6.74-2.74L3 16"></path><path d="M3 21v-5h5"></path></svg>
-          Reset Session
+      <div class="user-footer-row">
+        <div class="user-profile">
+          <div class="user-avatar">
+            <img src="images/Beru.jpg" style="width:100%; height:100%; object-fit:cover;">
+          </div>
+          <div class="user-info">
+            <div class="user-name">Shadow Monarch</div>
+            <div class="user-plan">Monarch Tier</div>
+          </div>
+          <button class="logout-btn" onclick="logout(event)" title="Sever Bond (Logout)" style="margin-left: auto; width: 32px; height: 32px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+          </button>
         </div>
-        <div class="menu-item logout" onclick="logout()">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-          Sever Bond (Logout)
-        </div>
-      </div>
-      <div class="user-profile" onclick="toggleUserMenu(event)">
-        <div class="user-avatar">
-          <img src="images/Beru.jpg" style="width:100%; height:100%; object-fit:cover;">
-        </div>
-        <div class="user-info">
-          <div class="user-name">Shadow Monarch</div>
-          <div class="user-plan">Monarch Tier</div>
-        </div>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left: auto; opacity: 0.5;"><polyline points="6 9 12 15 18 9"></polyline></svg>
       </div>
       <div class="status-row">
         <div class="status-dot"></div>
@@ -1157,7 +1163,7 @@
             <option value="">Default</option>
           </select>
           <button class="action-btn" onclick="triggerImageUpload()" title="Upload Image">
-            📷
+            <img src="images/camera.png" alt="Upload" style="width: 32px; height: 32px; object-fit: contain; filter: brightness(0.9);">
           </button>
           <input type="file" id="imageInput" accept="image/*" style="display: none" onchange="handleImageSelect(event)">
         </div>
@@ -1298,10 +1304,12 @@
       textEl.innerText = 'Exit Incognito';
       document.getElementById('sessionLabel').innerText = 'SESSION · INCOGNITO';
       document.getElementById('messages').innerHTML = `
-        <div style="text-align:center; padding: 40px; color: var(--text-dim);">
-          <div style="font-size: 40px; margin-bottom: 20px;">🕵️</div>
-          <h2 style="color:#fff; margin-bottom:10px;">Incognito Mission Active</h2>
-          <p>Shadow memories will not be persistent. Records are not tracked.</p>
+        <div style="text-align:center; padding: 60px 40px; color: var(--text-dim);">
+          <div style="margin-bottom: 32px;">
+            <img src="images/Incognito_logo.png" alt="Incognito" style="width: 200px; height: 200px; object-fit: contain; opacity: 0.9; filter: drop-shadow(0 0 20px rgba(124,58,237,0.4));">
+          </div>
+          <h2 style="color:#fff; margin-bottom:16px; font-family: var(--font-title); letter-spacing: 3px; font-size: 28px;">Incognito Mission Active</h2>
+          <p style="font-size: 18px; line-height: 1.6; max-width: 500px; margin: 0 auto;">Shadow memories will not be persistent. Records are not tracked within this realm.</p>
         </div>
       `;
       document.getElementById('sessionList').style.opacity = '0.3';
@@ -1321,15 +1329,7 @@
     }
   }
 
-  function toggleUserMenu(event) {
-    if (event) event.stopPropagation();
-    document.getElementById('userMenu').classList.toggle('active');
-  }
 
-  window.addEventListener('click', () => {
-    const menu = document.getElementById('userMenu');
-    if (menu) menu.classList.remove('active');
-  });
 
   // ── Main send function ────────────────────────────────────────
   let currentUser = null;
@@ -1363,9 +1363,16 @@
     if (avatarEl && currentUser.picture) avatarEl.src = currentUser.picture;
   }
 
-  async function logout() {
-    await fetch('/api/logout', { method: 'POST' });
-    window.location.href = '/login';
+  async function logout(event) {
+    if (event) event.stopPropagation();
+    try {
+      await fetch('/api/logout', { method: 'POST' });
+    } finally {
+      // Clear local storage or memory if any
+      currentUser = null;
+      // Force redirect to login and prevent back-navigation if possible via replace
+      window.location.replace('/login');
+    }
   }
 
   function initApp() {
