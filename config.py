@@ -23,6 +23,7 @@ class Config:
     # ── Telegram Bot ──────────────────────────────────────────────────────────
     # Get token from: https://t.me/BotFather
     TELEGRAM_BOT_TOKEN: str = os.getenv("TELEGRAM_BOT_TOKEN", "")
+    TELEGRAM_WEBHOOK_URL: str = os.getenv("TELEGRAM_WEBHOOK_URL", "").strip()
 
     # ── Web Server ────────────────────────────────────────────────────────────
     PORT: int = int(os.getenv("PORT", "8000"))

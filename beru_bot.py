@@ -685,15 +685,26 @@ async def get_history(session_id: str, user_id: str = Depends(get_current_user))
 
     bot = BeruBot()
     history = bot.get_session_history(session_id)
-    return {
-        "history": [
-            {
-                "role": "user" if isinstance(m, HumanMessage) else "beru",
-                "content": html.escape(m.content[:10000]),  # Escape and limit output
-            }
-            for m in history
-        ]
-    }
+    
+    formatted_history = []
+    for m in history:
+        role = "user"
+        if isinstance(m, AIMessage):
+            role = "beru"
+        elif hasattr(m, "type") and m.type == "ai":
+            role = "beru"
+            
+        content = m.content
+        # Sometimes LangChain returns content as a list or dict if it's complex
+        if not isinstance(content, str):
+            content = str(content)
+            
+        formatted_history.append({
+            "role": role,
+            "content": html.escape(content[:10000])
+        })
+
+    return {"history": formatted_history}
 
 
 @app.get("/api/sessions")
@@ -847,9 +858,8 @@ async def transcribe_audio(
         raise HTTPException(status_code=500, detail="Voice recognition failed.")
 
 
-# ─── Telegram Bot Logic ───────────────────────────────────────────────────────
-beru = BeruBot()  # Global singleton for TG
 
+# ─── Telegram Bot Logic (Webhook Mode) ───────────────────────────────────────
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
@@ -873,11 +883,13 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def handle_tg_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = f"tg_{update.effective_user.id}"
     msg = update.message.text
+    
+    bot_service = BeruBot()
     # TG currently doesn't have auth, it's personal
-    resp = await beru.get_response(msg, user_id, is_telegram=True)
+    resp = await bot_service.get_response(msg, user_id, is_telegram=True)
 
     # Structure for Telegram (ensure clean formatting)
-    if not resp.strip():
+    if not resp or not resp.strip():
         return
 
     # Telegram limits
@@ -888,15 +900,47 @@ async def handle_tg_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(resp, parse_mode="Markdown")
 
 
-def run_tg_bot():
+@app.post("/api/telegram/webhook")
+async def telegram_webhook(request: Request):
     if not Config.TELEGRAM_BOT_TOKEN:
-        return
-    app_tg = Application.builder().token(Config.TELEGRAM_BOT_TOKEN).build()
-    app_tg.add_handler(CommandHandler("start", start_command))
-    app_tg.add_handler(
-        MessageHandler(filters.TEXT & ~filters.COMMAND, handle_tg_message)
-    )
-    app_tg.run_polling()
+        return {"status": "error", "message": "Bot token not configured."}
+    
+    try:
+        data = await request.json()
+        update = Update.de_json(data, None)
+        
+        # Build the application (stateless for webhook)
+        application = Application.builder().token(Config.TELEGRAM_BOT_TOKEN).build()
+        
+        # Manual dispatch for speed and efficiency in serverless
+        if update.message and update.message.text:
+            if update.message.text.startswith("/start"):
+                await start_command(update, None)
+            elif update.message.text.startswith("/help"):
+                await help_command(update, None)
+            else:
+                await handle_tg_message(update, None)
+        
+        return {"status": "ok"}
+    except Exception as e:
+        logger.error(f"Telegram webhook error: {e}")
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/telegram/setup")
+async def telegram_setup():
+    if not Config.TELEGRAM_BOT_TOKEN or not Config.TELEGRAM_WEBHOOK_URL:
+        return {"status": "error", "message": "Bot token or Webhook URL missing."}
+    
+    try:
+        from telegram import Bot
+        bot = Bot(token=Config.TELEGRAM_BOT_TOKEN)
+        webhook_url = f"{Config.TELEGRAM_WEBHOOK_URL}"
+        await bot.set_webhook(url=webhook_url)
+        return {"status": "success", "message": f"Webhook set to: {webhook_url}"}
+    except Exception as e:
+        logger.error(f"Telegram setup error: {e}")
+        return {"status": "error", "message": str(e)}
 
 
 # ─── Static Files & Frontend ──────────────────────────────────────────────────
@@ -920,8 +964,4 @@ app.mount("/static", StaticFiles(directory="."), name="static")
 app.mount("/images", StaticFiles(directory="images"), name="images")
 
 if __name__ == "__main__":
-    import threading
-
-    if Config.TELEGRAM_BOT_TOKEN:
-        threading.Thread(target=run_tg_bot, daemon=True).start()
     uvicorn.run(app, host=Config.HOST, port=Config.PORT)
