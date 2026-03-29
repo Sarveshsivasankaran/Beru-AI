@@ -369,19 +369,13 @@ class BeruBot:
 
     async def _extract_interests(self, session_id: str, user_msg: str, ai_msg: str):
         """Extract information and save to Master Profile for permanent memory."""
+        if not supabase: return
         try:
             # Identify current user
-            conn = sqlite3.connect(DB_PATH)
-            cursor = conn.cursor()
-            cursor.execute(
-                "SELECT user_id FROM sessions WHERE session_id = ?", (session_id,)
-            )
-            row = cursor.fetchone()
-            conn.close()
-
-            if not row:
+            res = supabase.table("sessions").select("user_id").eq("session_id", session_id).execute()
+            if not res.data:
                 return  # Cannot attribute to user
-            user_id = row[0]
+            user_id = res.data[0]["user_id"]
 
             # Extract from current turn
             history_text = f"USER: {user_msg}\nAI: {ai_msg}"
@@ -630,16 +624,12 @@ async def logout(request: Request):
 @app.post("/api/chat")
 async def chat_endpoint(req: ChatRequest, request: Request, user_id: str = Depends(get_current_user)):
     try:
+        if not supabase:
+             raise HTTPException(status_code=503, detail="Shadow Realm connection not established.")
+             
         # Validate that session belongs to user (authorization check)
-        conn = sqlite3.connect(DB_PATH)
-        conn.row_factory = sqlite3.Row
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT user_id FROM sessions WHERE session_id = ? LIMIT 1",
-            (req.session_id,),
-        )
-        session_row = cursor.fetchone()
-        conn.close()
+        res = supabase.table("sessions").select("user_id").eq("session_id", req.session_id).execute()
+        session_row = res.data[0] if res.data else None
 
         # If session exists, verify user owns it
         if session_row and session_row["user_id"] != user_id:
@@ -677,15 +667,12 @@ async def chat_endpoint(req: ChatRequest, request: Request, user_id: str = Depen
 
 @app.get("/api/history/{session_id}")
 async def get_history(session_id: str, user_id: str = Depends(get_current_user)):
+    if not supabase:
+         raise HTTPException(status_code=503, detail="Shadow Realm connection not established.")
+
     # Authorization: verify user owns this session
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-    cursor.execute(
-        "SELECT user_id FROM sessions WHERE session_id = ? LIMIT 1", (session_id,)
-    )
-    session_row = cursor.fetchone()
-    conn.close()
+    res = supabase.table("sessions").select("user_id").eq("session_id", session_id).execute()
+    session_row = res.data[0] if res.data else None
 
     if not session_row:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -714,24 +701,9 @@ async def get_sessions(user_id: str = Depends(get_current_user)):
 
 
 @app.delete("/api/sessions/{session_id}")
-async def delete_session_endpoint(
+async def delete_session_history(
     session_id: str, user_id: str = Depends(get_current_user)
 ):
-    # Authorization check
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute(
-        "SELECT user_id FROM sessions WHERE session_id = ? LIMIT 1", (session_id,)
-    )
-    session_row = cursor.fetchone()
-    conn.close()
-
-    if session_row and session_row[0] != user_id:
-        if Config.LOG_SECURITY_EVENTS:
-            security_logger.warning(
-                f"Unauthorized session deletion attempt by {user_id}"
-            )
-        raise HTTPException(status_code=403, detail="Access denied")
 
     SessionStore.delete_session(session_id, user_id)
     return {"status": "success"}
