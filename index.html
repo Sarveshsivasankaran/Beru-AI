@@ -1373,6 +1373,54 @@
         box-shadow: 0 0 10px rgba(59, 130, 246, 0.4);
       }
     }
+
+    /* Voice Recording Glow Animation */
+    .voice-recording {
+      animation: voice-glow-pulse 1.5s ease-in-out infinite;
+      box-shadow: 0 0 15px rgba(220, 38, 38, 0.5);
+      border-color: #dc2626 !important;
+      background: rgba(220, 38, 38, 0.2) !important;
+      color: #ef4444 !important;
+    }
+
+    @keyframes voice-glow-pulse {
+      0% {
+        box-shadow: 0 0 5px rgba(220, 38, 38, 0.4);
+        opacity: 0.8;
+      }
+      50% {
+        box-shadow: 0 0 25px rgba(220, 38, 38, 0.8), 0 0 50px rgba(220, 38, 38, 0.4);
+        opacity: 1;
+      }
+      100% {
+        box-shadow: 0 0 5px rgba(220, 38, 38, 0.4);
+        opacity: 0.8;
+      }
+    }
+
+    /* Input area glow when recording */
+    .input-wrapper.recording-active {
+      border-color: rgba(220, 38, 38, 0.6) !important;
+      box-shadow: 0 0 20px rgba(220, 38, 38, 0.2), inset 0 0 15px rgba(220, 38, 38, 0.1);
+      transition: all 0.5s ease;
+    }
+    .send-btn.stop-active {
+      color: #f87171 !important;
+      border-color: rgba(248, 113, 113, 0.4) !important;
+    }
+    .status-dot.offline {
+      background: #ef4444 !important;
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.8) !important;
+      animation: flicker-red 1s infinite alternate !important;
+    }
+    @keyframes flicker-red {
+      0% { opacity: 1; box-shadow: 0 0 5px rgba(239, 68, 68, 0.8); }
+      100% { opacity: 0.4; box-shadow: 0 0 15px rgba(239, 68, 68, 0.4); }
+    }
+    .send-btn.stop-active:hover {
+      background: rgba(239, 68, 68, 0.1) !important;
+      box-shadow: 0 0 15px rgba(239, 68, 68, 0.2) !important;
+    }
   </style>
 </head>
 
@@ -1436,8 +1484,8 @@
           </div>
         </div>
         <div class="status-row">
-          <div class="status-dot"></div>
-          <span>Shadow Realm Online</span>
+          <div class="status-dot" id="backendStatusDot"></div>
+          <span id="backendStatusText">Shadow Realm Online</span>
           <span class="status-model" id="modelBadge">AUTO</span>
         </div>
       </div>
@@ -1476,26 +1524,7 @@
               I am <strong>BERU</strong>. Your loyal shadow soldier and technical oracle. How shall we expand your
               dominion today?</p>
 
-            <div class="starter-grid"
-              style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; max-width: 800px; width: 100%;">
-              <div class="welcome-card"
-                onclick="document.getElementById('messageInput').value='Architect a scalable technical dominion'; autoResize(document.getElementById('messageInput'))"
-                style="background: rgba(255,255,255,0.03); border: 1px solid rgba(124,58,237,0.1); padding: 32px; border-radius: 16px; cursor: pointer; transition: all 0.3s; text-align: center;">
-                <div
-                  style="font-family: var(--font-accent); font-weight: 700; color: #fff; font-size: 18px; margin-bottom: 6px; letter-spacing: 1px;">
-                  Architect</div>
-                <div style="font-size: 13px; color: var(--text-dim); letter-spacing: 0.5px;">Dungeon scale
-                  infrastructure</div>
-              </div>
-              <div class="welcome-card"
-                onclick="document.getElementById('messageInput').value='Analyze this realm for vulnerabilities'; autoResize(document.getElementById('messageInput'))"
-                style="background: rgba(255,255,255,0.03); border: 1px solid rgba(124,58,237,0.1); padding: 32px; border-radius: 16px; cursor: pointer; transition: all 0.3s; text-align: center;">
-                <div
-                  style="font-family: var(--font-accent); font-weight: 700; color: #fff; font-size: 18px; margin-bottom: 6px; letter-spacing: 1px;">
-                  Analyze</div>
-                <div style="font-size: 13px; color: var(--text-dim); letter-spacing: 0.5px;">Scout for weaknesses</div>
-              </div>
-            </div>
+
           </div>
         </div>
       </div>
@@ -1545,6 +1574,8 @@
     let selectedImageBase64 = null;
     let isIncognito = false;
     let originalSessionId = null;
+    let chatAbortController = null;
+    let isBackendOffline = false;
 
     const welcomeTemplate = `
     <div class="welcome-container" style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; padding: 40px; animation: fadeIn 1.5s cubic-bezier(0.2, 0.8, 0.2, 1);">
@@ -1554,17 +1585,6 @@
       </div>
       <h1 style="font-family: var(--font-title); font-size: 38px; color: #fff; margin-bottom: 16px; letter-spacing: 4px; text-transform: uppercase; background: linear-gradient(180deg, #fff, #a855f7); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Greetings, Shadow Monarch</h1>
       <p style="color: var(--silver); max-width: 600px; line-height: 1.8; font-size: 18px; font-weight: 300; letter-spacing: 0.5px; margin-bottom: 48px;">I am <strong>BERU</strong>. Your loyal shadow soldier and technical oracle. How shall we expand your dominion today?</p>
-      
-      <div class="starter-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; max-width: 800px; width: 100%;">
-        <div class="starter-card" onclick="document.getElementById('messageInput').value='Architect a scalable technical dominion'; autoResize(document.getElementById('messageInput'))" style="background: rgba(255,255,255,0.03); border: 1px solid rgba(124,58,237,0.1); padding: 32px; border-radius: 16px; cursor: pointer; transition: all 0.3s; text-align: center;">
-          <div style="font-family: var(--font-accent); font-weight: 700; color: #fff; font-size: 18px; margin-bottom: 6px; letter-spacing: 1px;">Architect</div>
-          <div style="font-size: 13px; color: var(--text-dim); letter-spacing: 0.5px;">Dungeon scale infrastructure</div>
-        </div>
-        <div class="starter-card" onclick="document.getElementById('messageInput').value='Analyze this realm for vulnerabilities'; autoResize(document.getElementById('messageInput'))" style="background: rgba(255,255,255,0.03); border: 1px solid rgba(124,58,237,0.1); padding: 32px; border-radius: 16px; cursor: pointer; transition: all 0.3s; text-align: center;">
-          <div style="font-family: var(--font-accent); font-weight: 700; color: #fff; font-size: 18px; margin-bottom: 6px; letter-spacing: 1px;">Analyze</div>
-          <div style="font-size: 13px; color: var(--text-dim); letter-spacing: 0.5px;">Scout for weaknesses</div>
-        </div>
-      </div>
     </div>
   `;
 
@@ -1591,6 +1611,47 @@
       el.style.height = 'auto';
       el.style.height = Math.min(el.scrollHeight, 120) + 'px';
     }
+
+    // ── Backend Heartbeat ───────────────────────────────────────
+    async function checkBackendStatus() {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 2000);
+        
+        const res = await fetch(`${API_BASE}/api/models`, { 
+          signal: controller.signal 
+        });
+        clearTimeout(timeoutId);
+
+        if (res.ok) {
+          updateBackendUI(true);
+        } else {
+          updateBackendUI(false);
+        }
+      } catch (err) {
+        updateBackendUI(false);
+      }
+    }
+
+    function updateBackendUI(online) {
+      const dot = document.getElementById('backendStatusDot');
+      const text = document.getElementById('backendStatusText');
+      if (!dot || !text) return;
+
+      if (online) {
+        dot.classList.remove('offline');
+        text.innerText = 'Shadow Realm Online';
+        isBackendOffline = false;
+      } else {
+        dot.classList.add('offline');
+        text.innerText = 'Shadow Realm Offline';
+        isBackendOffline = true;
+      }
+    }
+
+    // Start heartbeat
+    setInterval(checkBackendStatus, 5000);
+    checkBackendStatus();
 
     // ── Key handler ──────────────────────────────────────────────
     function handleKey(e) {
@@ -1735,12 +1796,6 @@
       fetchSessions();
       fetchInterests();
       loadModels();
-
-      try {
-        await ensureMicrophonePermission();
-      } catch (e) {
-        console.warn('Could not pre-check microphone permission on startup:', e);
-      }
     }
 
     // Initial call
@@ -1757,7 +1812,13 @@
       clearImagePreview();
 
       isLoading = true;
-      document.getElementById('sendBtn').disabled = true;
+      const sendBtn = document.getElementById('sendBtn');
+      sendBtn.innerHTML = '■';
+      sendBtn.classList.add('stop-active');
+      sendBtn.title = "Stop Response";
+      sendBtn.onclick = abortResponse;
+
+      chatAbortController = new AbortController();
 
       try {
         const req = {
@@ -1771,6 +1832,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(req),
+          signal: chatAbortController.signal
         });
 
         removeTyping(typingEl);
@@ -1785,13 +1847,27 @@
         }
       } catch (err) {
         removeTyping(typingEl);
-        appendMessage('beru',
-          `⚠️ *Shadow realm connection interrupted.*\n\nMake sure the Beru server is running:\n\`python beru_bot.py\`\n\nError: ${err.message}`
-        );
+        if (err.name === 'AbortError') {
+          appendMessage('beru', '_Command cancelled by Monarch._');
+        } else {
+          appendMessage('beru',
+            `⚠️ *Shadow realm connection interrupted.*\n\nMake sure the Beru server is running:\n\`python beru_bot.py\`\n\nError: ${err.message}`
+          );
+        }
       } finally {
         isLoading = false;
-        document.getElementById('sendBtn').disabled = false;
+        sendBtn.innerHTML = '▶';
+        sendBtn.classList.remove('stop-active');
+        sendBtn.title = "Send";
+        sendBtn.onclick = sendFromInput;
+        chatAbortController = null;
         document.getElementById('messageInput').focus();
+      }
+    }
+
+    function abortResponse() {
+      if (chatAbortController) {
+        chatAbortController.abort();
       }
     }
 
@@ -2183,19 +2259,43 @@
     let mediaRecorder = null;
     let audioChunks = [];
     let isRecording = false;
+    function stopRecordingUI() {
+      const btn = document.getElementById('voiceBtn');
+      const wrapper = document.querySelector('.input-wrapper');
+      isRecording = false;
+      if (btn) btn.classList.remove('voice-recording');
+      if (wrapper) wrapper.classList.remove('recording-active');
+      
+      if (silenceTimer) {
+        clearTimeout(silenceTimer);
+        silenceTimer = null;
+      }
+
+      if (audioContext) {
+        try {
+          audioContext.close();
+        } catch (e) {}
+        audioContext = null;
+      }
+    }
 
     async function initAudioRecorder() {
-      const hasMedia = navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
-      if (!hasMedia) {
-        console.warn('Audio API not available.');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert('Your browser does not support audio recording in this realm (context). Try using Chrome or Edge on localhost.');
         return false;
       }
 
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         
-        // Detect supported mime types
-        const types = ['audio/webm', 'audio/ogg', 'audio/wav', 'audio/mp4'];
+        // Detect supported mime types with preference for high-quality/Whisper-friendly formats
+        const types = [
+          'audio/webm;codecs=opus', 
+          'audio/webm', 
+          'audio/ogg;codecs=opus', 
+          'audio/wav', 
+          'audio/mp4'
+        ];
         let supportedType = '';
         for (const type of types) {
           if (MediaRecorder.isTypeSupported(type)) {
@@ -2204,9 +2304,51 @@
           }
         }
         
-        mediaRecorder = new MediaRecorder(stream, { mimeType: supportedType });
-        audioChunks = [];
+        const options = supportedType ? { mimeType: supportedType } : {};
+        mediaRecorder = new MediaRecorder(stream, options);
 
+        // -- Setup Silence Detection --
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        analyser = audioContext.createAnalyser();
+        microphone = audioContext.createMediaStreamSource(stream);
+        javascriptNode = audioContext.createScriptProcessor(2048, 1, 1);
+
+        analyser.smoothingTimeConstant = 0.3;
+        analyser.fftSize = 1024;
+
+        microphone.connect(analyser);
+        analyser.connect(javascriptNode);
+        javascriptNode.connect(audioContext.destination);
+
+        javascriptNode.onaudioprocess = () => {
+          if (!isRecording) return;
+          const array = new Uint8Array(analyser.frequencyBinCount);
+          analyser.getByteFrequencyData(array);
+          let values = 0;
+          for (let i = 0; i < array.length; i++) {
+            values += array[i];
+          }
+          const average = values / array.length;
+          const volume = average / 255;
+
+          if (volume < SILENCE_THRESHOLD) {
+            if (!silenceTimer) {
+              silenceTimer = setTimeout(() => {
+                if (isRecording) {
+                  mediaRecorder.stop();
+                  console.log("Auto-stopped due to silence, My Lord.");
+                }
+              }, SILENCE_DURATION);
+            }
+          } else {
+            if (silenceTimer) {
+              clearTimeout(silenceTimer);
+              silenceTimer = null;
+            }
+          }
+        };
+
+        audioChunks = [];
         mediaRecorder.ondataavailable = (event) => {
           if (event.data.size > 0) {
             audioChunks.push(event.data);
@@ -2214,8 +2356,8 @@
         };
 
         mediaRecorder.onstop = async () => {
+          stopRecordingUI();
           const audioBlob = new Blob(audioChunks, { type: mediaRecorder.mimeType });
-          // Extension helper
           const ext = mediaRecorder.mimeType.split('/')[1].split(';')[0] || 'wav';
           await transcribeAudio(audioBlob, `recording.${ext}`);
           audioChunks = [];
@@ -2223,13 +2365,22 @@
 
         return true;
       } catch (err) {
-        console.error('Microphone access denied:', err);
+        if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+          console.warn('Microphone access was denied by user.');
+        } else {
+          console.error('Microphone error:', err);
+        }
         return false;
       }
     }
 
     async function transcribeAudio(audioBlob, filename) {
+      const input = document.getElementById('messageInput');
+      const originalPlaceholder = input.placeholder;
+      
       try {
+        input.placeholder = "Transcribing shadow whispers...";
+        
         const formData = new FormData();
         formData.append('audio', audioBlob, filename);
 
@@ -2240,40 +2391,40 @@
 
         if (!response.ok) {
           console.error('Transcription failed:', response.status);
-          const err = await response.json();
-          console.error('Error detail:', err.detail);
+          input.placeholder = originalPlaceholder;
           return;
         }
 
         const data = await response.json();
-        if (data.text) {
-          const input = document.getElementById('messageInput');
-          if (input) {
-            input.value = data.text;
-            autoResize(input);
-          }
+        if (data.status === 'success' && data.text) {
+          input.value = data.text;
+          input.placeholder = originalPlaceholder;
+          autoResize(input);
+          input.focus();
+        } else {
+          console.warn('Transcription failed or empty:', data.message);
+          input.placeholder = "No clear command detected. Try again, My Lord.";
+          setTimeout(() => { if(input.placeholder !== originalPlaceholder) input.placeholder = originalPlaceholder; }, 3000);
         }
       } catch (err) {
         console.error('Transcription error:', err);
+        input.placeholder = originalPlaceholder;
       }
     }
 
     async function toggleVoiceRecognition() {
+      const btn = document.getElementById('voiceBtn');
+      const wrapper = document.querySelector('.input-wrapper');
+      
       try {
         if (isRecording) {
           mediaRecorder.stop();
-          isRecording = false;
-          const btn = document.getElementById('voiceBtn');
-          if (btn) {
-            btn.style.background = 'rgba(255,255,255,0.03)';
-            btn.style.borderColor = 'rgba(124,58,237,0.3)';
-            btn.style.color = 'var(--text-dim)';
-          }
+          stopRecordingUI();
         } else {
           if (!mediaRecorder) {
             const initialized = await initAudioRecorder();
             if (!initialized) {
-              console.warn('Audio recorder initialization failed.');
+              alert('Microphone access denied. Please allow it in browser settings and try again, My Lord. 🛡️');
               return;
             }
           }
@@ -2282,19 +2433,19 @@
           if (input) {
             input.value = '';
             autoResize(input);
+            input.placeholder = "Listening to your command...";
           }
 
           mediaRecorder.start();
           isRecording = true;
-          const btn = document.getElementById('voiceBtn');
-          if (btn) {
-            btn.style.background = 'rgba(220, 38, 38, 0.2)';
-            btn.style.borderColor = '#dc2626';
-            btn.style.color = '#ef4444';
-          }
+          
+          if (btn) btn.classList.add('voice-recording');
+          if (wrapper) wrapper.classList.add('recording-active');
         }
       } catch (err) {
         console.error('Voice toggle error:', err);
+        stopRecordingUI();
+        mediaRecorder = null; // Reset so we retry init next time
       }
     }
   </script>

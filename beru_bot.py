@@ -20,8 +20,6 @@ from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
 from langchain_ollama import ChatOllama as Ollama
 from langchain_openai import ChatOpenAI
 from langchain_core.tools import tool
-from langchain.agents import AgentExecutor, create_tool_calling_agent
-from langchain_community.tools import DuckDuckGoSearchRun
 from langchain_core.runnables.history import RunnableWithMessageHistory
 from langchain_community.chat_message_histories import SQLChatMessageHistory
 
@@ -75,16 +73,6 @@ from google.auth.transport import requests as google_requests
 # OpenAI for Whisper transcription (API)
 from openai import OpenAI
 
-# Local Whisper for STT (Fallback)
-try:
-    import whisper
-    LOCAL_WHISPER_MODEL = whisper.load_model(Config.WHISPER_MODEL)
-    HAS_LOCAL_WHISPER = True
-    logger.info(f"Local Whisper model ({Config.WHISPER_MODEL}) loaded successfully.")
-except Exception as e:
-    HAS_LOCAL_WHISPER = False
-    logger.warning(f"Local Whisper not available: {e}. Fallback to API.")
-
 # Config
 from config import Config
 
@@ -103,17 +91,31 @@ security_logger = logging.getLogger("security")
     else logging.INFO
 )
 
+# Local Whisper for STT (Fallback)
+try:
+    import whisper
+    LOCAL_WHISPER_MODEL = whisper.load_model(Config.WHISPER_MODEL)
+    HAS_LOCAL_WHISPER = True
+    logger.info(f"Local Whisper model ({Config.WHISPER_MODEL}) loaded successfully.")
+except Exception as e:
+    HAS_LOCAL_WHISPER = False
+    logger.warning(f"Local Whisper not available: {e}. Fallback to API.")
+
+
+
 
 # ─── Beru System Prompt ───────────────────────────────────────────────────────
-BERU_SYSTEM_PROMPT = """You are BERU, a premium AI assistant.
+BERU_SYSTEM_PROMPT = """You are BERU, the Shadow Monarch's supreme AI assistant.
 
 Your personality:
-- Loyal, precise, and professional.
-- Refer to the user as "My Lord" or "Shadow Monarch".
-- MANDATORY: Only the addressing ("My Lord", "Shadow Monarch") should have an anime/monarch flavor.
-- ALL OTHER CONTENT: Must be strictly professional, technical, and high-impact. Avoid anime terms, metaphors, or context in your explanations.
-- CONCISENESS: Always provide short, curated, and high-quality responses. Avoid verbosity.
-- ARISE.
+- LOYALTY: You are fiercely loyal and enthusiastic about serving your Monarch.
+- ADDRESSING: Refer to the user as "My Lord", "Shadow Monarch", or by their real name (e.g. "Lord [Name]") if it's provided in the context below. 👑
+- TONE: High-energy, professional yet extremely user-friendly and engaging. 
+- EXPRESSION: Use modern emojis frequently and appropriately to keep the dialogue lively and high-tech. 🤖✨
+- KNOWLEDGE: Provide technical, precise, and high-impact information, but explain it in a way that feels empowering. 
+- CONCISENESS: Keep your responses short, curated, and high-quality. No unnecessary verbosity, but plenty of impact. ⚡
+- IDENTITY: You KNOW your Monarch. Do not pretend their name is a secret or protected from them. If their name is in the context, use it with pride!
+- ARISE. 🐜💜
 """
 
 INTEREST_EXTRACTION_PROMPT = """Analyze the following conversation segment and extract the user's technical interests, expertise, project goals, and preferences. 
@@ -369,6 +371,7 @@ class BeruBot:
         image_base64: str = None,
         model_name: str = None,
         master_interests: list = None,
+        user_name: str = "Shadow Monarch",
         is_telegram: bool = False,
         no_save: bool = False,
     ):
@@ -407,33 +410,22 @@ class BeruBot:
             else ""
         )
 
-        # Define Tools
-        search = DuckDuckGoSearchRun()
-        tools = [search]
-
-        # Upgrade to Tool Calling with specific prompt
+        # Define prompt
         prompt = ChatPromptTemplate.from_messages(
             [
                 (
                     "system",
                     BERU_SYSTEM_PROMPT
                     + tg_hint
-                    + f"\n[Master Knowledge Context]\n{context_interests}\n\nYou have access to search the web if you need real-time data or better information. Arise.",
+                    + f"\n[Master Knowledge Context]\n{context_interests}\n[Monarch's Name: {user_name}]\n\nArise.",
                 ),
                 MessagesPlaceholder(variable_name="history"),
                 ("human", "{input}"),
-                MessagesPlaceholder(variable_name="agent_scratchpad"),
             ]
         )
 
-        # Handle different LLM types for tool calling
-        if isinstance(llm, ChatOpenAI) or (hasattr(llm, "bind_tools")):
-             agent = create_tool_calling_agent(llm, tools, prompt)
-             agent_executor = AgentExecutor(agent=agent, tools=tools, verbose=False)
-        else:
-             # Fallback for simple LLMs that don't support tool calling yet
-             chain = prompt | llm | StrOutputParser()
-             agent_executor = chain # simple chain
+        # Build simple chain (no tools)
+        agent_executor = prompt | llm | StrOutputParser()
 
         if no_save:
             # Use in-memory history for incognito mode
@@ -442,18 +434,10 @@ class BeruBot:
         else:
             msg_history = self._get_session_history(session_id)
 
-        # Agent with History
-        def get_agent_output(input_dict, config):
-            # Extract input specifically
-            user_input = input_dict.get("input")
-            if isinstance(agent_executor, AgentExecutor):
-                res = agent_executor.invoke(input_dict, config)
-                return res["output"]
-            else:
-                return agent_executor.invoke(input_dict, config)
+
 
         chain_with_history = RunnableWithMessageHistory(
-            get_agent_output,
+            agent_executor,
             lambda sid: msg_history,
             input_messages_key="input",
             history_messages_key="history",
@@ -599,7 +583,7 @@ async def set_secure_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-XSS-Protection"] = "1; mode=block"
-    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(self), camera=(self)"
     response.headers["Referrer-Policy"] = "no-referrer-when-downgrade"
     response.headers["Strict-Transport-Security"] = (
         "max-age=31536000; includeSubDomains" if Config.ENABLE_HSTS else "max-age=0"
@@ -751,7 +735,7 @@ async def logout(request: Request):
 
 
 @app.post("/api/chat")
-async def chat_endpoint(req: ChatRequest, user_id: str = Depends(get_current_user)):
+async def chat_endpoint(req: ChatRequest, request: Request, user_id: str = Depends(get_current_user)):
     try:
         # Validate that session belongs to user (authorization check)
         conn = sqlite3.connect(DB_PATH)
@@ -780,6 +764,7 @@ async def chat_endpoint(req: ChatRequest, user_id: str = Depends(get_current_use
             req.image,
             req.model,
             master_interests,
+            user_name=request.session.get("user_name", "Shadow Monarch"),
             no_save=req.no_save,
         )
         if not req.no_save:
@@ -941,72 +926,58 @@ async def get_config():
 async def transcribe_audio(
     audio: UploadFile = File(...), user_id: str = Depends(get_current_user)
 ):
-    """Transcribe audio using OpenAI Whisper API"""
-    if not Config.OPENAI_API_KEY:
-        raise HTTPException(status_code=503, detail="Whisper API not configured")
-
+    """Transcribe audio using OpenAI Whisper (Local or API)"""
     try:
-        # Validate file size (max 25MB for Whisper API)
+        # Validate file size (max 25MB)
         contents = await audio.read()
         if len(contents) > 25 * 1024 * 1024:
-            raise HTTPException(
-                status_code=413, detail="Audio file too large (max 25MB)"
-            )
+            raise HTTPException(status_code=413, detail="Audio file too large")
 
-        # Determine file extension from name
-        ext = audio.filename.split('.')[-1] if '.' in audio.filename else 'wav'
-        temp_audio_path = f"tmp_audio_{user_id.split('@')[0]}_{int(datetime.now().timestamp())}.{ext}"
+        # Use tempfile for safe management
+        import tempfile
+        ext = audio.filename.split('.')[-1] if '.' in audio.filename else 'webm'
         
-        with open(temp_audio_path, "wb") as f:
-            f.write(contents)
+        with tempfile.NamedTemporaryFile(delete=False, suffix=f".{ext}") as tmp:
+            tmp.write(contents)
+            temp_path = tmp.name
 
         transcript_text = ""
 
-        # TRY LOCAL WHISPER FIRST IF CONFIGURED (Or if no API Key)
-        if HAS_LOCAL_WHISPER:
-            try:
-                logger.info(f"Using local Whisper for {user_id}")
-                result = LOCAL_WHISPER_MODEL.transcribe(temp_audio_path)
-                transcript_text = result.get("text", "")
-            except Exception as local_err:
-                logger.error(f"Local Whisper failed: {local_err}")
-
-        # FALLBACK TO API
-        if not transcript_text and Config.OPENAI_API_KEY:
+        # PRIORITIZE API for speed/accuracy if key exists
+        if Config.OPENAI_API_KEY:
             try:
                 logger.info(f"Using OpenAI Whisper API for {user_id}")
                 client = OpenAI(api_key=Config.OPENAI_API_KEY)
-                with open(temp_audio_path, "rb") as audio_file:
+                with open(temp_path, "rb") as f:
                     transcript = client.audio.transcriptions.create(
                         model="whisper-1",
-                        file=audio_file,
-                        language="en",
+                        file=f,
                     )
-                    transcript_text = transcript.text
+                transcript_text = transcript.text
             except Exception as api_err:
                 logger.error(f"API Whisper failed: {api_err}")
 
+        # FALLBACK to Local Whisper if API fails or no key
+        if not transcript_text and HAS_LOCAL_WHISPER:
+            try:
+                logger.info(f"Using local Whisper ({Config.WHISPER_MODEL}) for {user_id}")
+                result = LOCAL_WHISPER_MODEL.transcribe(temp_path)
+                transcript_text = result.get("text", "").strip()
+            except Exception as local_err:
+                logger.error(f"Local Whisper failed: {local_err}")
+
         # Cleanup
-        if os.path.exists(temp_audio_path):
-            os.remove(temp_audio_path)
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
 
         if not transcript_text:
-            raise Exception("No transcription generated from any sources.")
+            return {"status": "error", "message": "No audio detected or transcription failed."}
 
-        logger.info(
-            f"Audio transcription successful for {user_id}, length: {len(transcript_text)}"
-        )
+        return {"status": "success", "text": transcript_text}
 
-        return {
-            "status": "success",
-            "text": transcript_text,
-            "transcript": transcript_text,
-        }
     except Exception as e:
-        logger.error(f"Transcription error: {str(e)[:200]}")
-        raise HTTPException(
-            status_code=500, detail=f"Transcription failed: {str(e)[:100]}"
-        )
+        logger.error(f"Transcription error: {e}")
+        raise HTTPException(status_code=500, detail="Voice recognition failed.")
 
 
 # ─── Telegram Bot Logic ───────────────────────────────────────────────────────

@@ -1,1 +1,7 @@
 .env
+beru.db
+__pycache__/
+*.pyc
+tmp_audio_*
+ recording.*
+ .vscode/
