@@ -21,6 +21,8 @@ python-telegram-bot>=21.0.0
 fastapi>=0.115.0
 uvicorn[standard]>=0.32.0
 pydantic>=2.9.0
+itsdangerous>=2.1.2         # Required for SessionMiddleware
+python-multipart>=0.0.9    # Required for UploadFile (Whisper)
 
 # ── Utilities ─────────────────────────────────────────────────────────────────
 python-dotenv>=1.0.0
