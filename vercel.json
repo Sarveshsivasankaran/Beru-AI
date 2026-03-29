@@ -32,7 +32,7 @@
       "dest": "login.html"
     },
     {
-      "src": "/",
+      "src": "/(.*)",
       "dest": "index.html"
     }
   ],
