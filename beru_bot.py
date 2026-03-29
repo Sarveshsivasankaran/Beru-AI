@@ -93,18 +93,19 @@ security_logger = logging.getLogger("security")
     else logging.INFO
 )
 
-# Local Whisper for STT (Fallback)
-try:
-    import whisper
-    LOCAL_WHISPER_MODEL = whisper.load_model(Config.WHISPER_MODEL)
-    HAS_LOCAL_WHISPER = True
-    logger.info(f"Local Whisper model ({Config.WHISPER_MODEL}) loaded successfully.")
-except Exception as e:
-    HAS_LOCAL_WHISPER = False
-    logger.warning(f"Local Whisper not available: {e}. Fallback to API.")
+# Local Whisper for STT (Fallback) - Loaded on demand to save memory on serverless
+_local_whisper_model = None
 
-
-
+def get_whisper_model():
+    global _local_whisper_model
+    if _local_whisper_model is None:
+        try:
+            import whisper
+            _local_whisper_model = whisper.load_model(Config.WHISPER_MODEL)
+            logger.info(f"Local Whisper model ({Config.WHISPER_MODEL}) loaded.")
+        except Exception as e:
+            logger.error(f"Failed to load Whisper: {e}")
+    return _local_whisper_model
 
 # ─── Beru System Prompt ───────────────────────────────────────────────────────
 BERU_SYSTEM_PROMPT = """You are BERU, the Shadow Monarch's supreme AI assistant.
@@ -809,8 +810,11 @@ async def list_models():
 @app.get("/api/config")
 async def get_config():
     # Only return safe config, never expose sensitive data
+    if not Config.GOOGLE_CLIENT_ID:
+        logger.error("GOOGLE_CLIENT_ID is missing from environment!")
+        return {"error": "Sigil Missing: Google Client ID not found.", "google_client_id": None}
     return {
-        "google_client_id": Config.GOOGLE_CLIENT_ID if Config.GOOGLE_CLIENT_ID else None
+        "google_client_id": Config.GOOGLE_CLIENT_ID
     }
 
 
@@ -836,6 +840,7 @@ async def transcribe_audio(
         transcript_text = ""
 
         # PRIORITIZE API for speed/accuracy if key exists
+        transcript_text = ""
         if Config.OPENAI_API_KEY:
             try:
                 logger.info(f"Using OpenAI Whisper API for {user_id}")
@@ -843,20 +848,22 @@ async def transcribe_audio(
                 with open(temp_path, "rb") as f:
                     transcript = client.audio.transcriptions.create(
                         model="whisper-1",
-                        file=f,
+                        audio=f,
                     )
                 transcript_text = transcript.text
             except Exception as api_err:
                 logger.error(f"API Whisper failed: {api_err}")
 
         # FALLBACK to Local Whisper if API fails or no key
-        if not transcript_text and HAS_LOCAL_WHISPER:
-            try:
-                logger.info(f"Using local Whisper ({Config.WHISPER_MODEL}) for {user_id}")
-                result = LOCAL_WHISPER_MODEL.transcribe(temp_path)
-                transcript_text = result.get("text", "").strip()
-            except Exception as local_err:
-                logger.error(f"Local Whisper failed: {local_err}")
+        if not transcript_text:
+            local_model = get_whisper_model()
+            if local_model:
+                try:
+                    logger.info(f"Using local Whisper ({Config.WHISPER_MODEL}) for {user_id}")
+                    result = local_model.transcribe(temp_path)
+                    transcript_text = result.get("text", "").strip()
+                except Exception as local_err:
+                    logger.error(f"Local Whisper failed: {local_err}")
 
         # Cleanup
         if os.path.exists(temp_path):
