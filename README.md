@@ -95,7 +95,51 @@ python beru_bot.py
 
 ---
 
-## 📜 Mastery Response Standard
+## �️ Security
+
+This project includes comprehensive security hardening for production deployment:
+
+### Security Features
+- **🔐 CORS Protection**: Restricted to whitelisted origins
+- **⚔️ Security Headers**: CSP, X-Frame-Options, HSTS, and more
+- **🚫 Rate Limiting**: Protect against brute force and DoS attacks
+- **🔑 Session Security**: Secure cookies with HttpOnly and SameSite flags
+- **✅ Input Validation**: Comprehensive Pydantic validators for all inputs
+- **🔒 Authorization**: Session ownership verification on all endpoints
+- **📊 Security Logging**: Track auth failures and unauthorized access attempts
+- **🗄️ Database Hardening**: WAL mode, timeouts, parameterized queries
+
+### Documentation
+- **[SECURITY.md](SECURITY.md)**: Detailed security implementation guide
+- **[DEPLOYMENT.md](DEPLOYMENT.md)**: Production deployment best practices
+- **[.env.example](.env.example)**: Secure configuration template
+
+### Configuration for Production
+
+```env
+# Security settings for production
+SESSION_SECURE=true
+ENABLE_HSTS=true
+ALLOWED_ORIGINS=https://yourdomain.com
+RATE_LIMIT_ENABLED=true
+LOG_SECURITY_EVENTS=true
+# Generate a secure SECRET_KEY: python -c "import secrets; print(secrets.token_urlsafe(32))"
+SECRET_KEY=<your-secure-random-key>
+```
+
+### Pre-Deployment Checklist
+- [ ] Read [SECURITY.md](SECURITY.md) and [DEPLOYMENT.md](DEPLOYMENT.md)
+- [ ] Generate a strong `SECRET_KEY`
+- [ ] Configure `GOOGLE_CLIENT_ID`
+- [ ] Set `SESSION_SECURE=true` (requires HTTPS)
+- [ ] Configure `ALLOWED_ORIGINS` to your domain
+- [ ] Deploy behind HTTPS with reverse proxy (Nginx/HAProxy)
+- [ ] Enable security logging and monitoring
+- [ ] Regular security updates and backups
+
+---
+
+## �📜 Mastery Response Standard
 
 When serving the Monarch, BERU follows a strict technical hierarchy defined in [skills.md](skills.md):
 1. **Overview**: High-level context & hunter rank complexity.

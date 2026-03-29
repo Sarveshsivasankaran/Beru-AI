@@ -19,3 +19,11 @@ pydantic>=2.9.0
 # ── Utilities ─────────────────────────────────────────────────────────────────
 python-dotenv>=1.0.0
 httpx>=0.28.0
+
+# ── Security & rate-limiting ───────────────────────────────────────────────────
+slowapi>=0.1.9             # Rate limiting
+cryptography>=43.0.0       # Encryption
+python-jose>=3.3.0         # JWT tokens
+passlib>=1.7.4             # Password hashing
+bcrypt>=4.0.0              # Secure password hashing
+secure>=0.3.0              # HTTP headers security
