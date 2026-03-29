@@ -23,6 +23,7 @@ uvicorn[standard]>=0.32.0
 pydantic>=2.9.0
 itsdangerous>=2.1.2         # Required for SessionMiddleware
 python-multipart>=0.0.9    # Required for UploadFile (Whisper)
+google-auth>=2.29.0         # Required for OAuth Token verification
 
 # ── Utilities ─────────────────────────────────────────────────────────────────
 python-dotenv>=1.0.0
