@@ -61,11 +61,11 @@ class Config:
     RATE_LIMIT_REQUESTS: int = int(os.getenv("RATE_LIMIT_REQUESTS", "100"))  # requests
     RATE_LIMIT_PERIOD: int = int(os.getenv("RATE_LIMIT_PERIOD", "60"))  # seconds
 
-    # ── Database Security ─────────────────────────────────────────────────────
-    DATABASE_ENCRYPTION_ENABLED: bool = (
-        os.getenv("DATABASE_ENCRYPTION_ENABLED", "false").lower() == "true"
-    )
-    DATABASE_TIMEOUT: int = int(os.getenv("DATABASE_TIMEOUT", "30"))  # seconds
+    # ── Supabase Configuration ────────────────────────────────────────────────
+    SUPABASE_URL: str = os.getenv("SUPABASE_URL", "").strip()
+    SUPABASE_SERVICE_KEY: str = os.getenv("SUPABASE_SERVICE_KEY", "").strip()
+    # Connection string for direct Postgres access (e.g. for LangChain history)
+    DATABASE_URL: str = os.getenv("DATABASE_URL", "").strip()
 
     # ── Security Headers ─────────────────────────────────────────────────────
     ENABLE_HSTS: bool = (

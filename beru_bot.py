@@ -21,7 +21,9 @@ from langchain_ollama import ChatOllama as Ollama
 from langchain_openai import ChatOpenAI
 from langchain_core.tools import tool
 from langchain_core.runnables.history import RunnableWithMessageHistory
-from langchain_community.chat_message_histories import SQLChatMessageHistory
+from langchain_postgres import PostgresChatMessageHistory
+import psycopg2
+from supabase import create_client, Client
 
 # Telegram
 from telegram import (
@@ -126,224 +128,107 @@ Conversation:
 {history}
 """
 
-# ─── Database Setup ──────────────────────────────────────────────────────────
-DB_PATH = "beru.db"
+# ─── Supabase Client Setup ───────────────────────────────────────────────────
+supabase: Client = None
+if Config.SUPABASE_URL and Config.SUPABASE_SERVICE_KEY:
+    try:
+        supabase = create_client(Config.SUPABASE_URL, Config.SUPABASE_SERVICE_KEY)
+        logger.info("Supabase client initialized successfully.")
+    except Exception as e:
+        logger.error(f"Failed to initialize Supabase client: {e}")
+else:
+    logger.warning("Supabase credentials missing. Cloud residency disabled.")
 
 
-def init_db():
-    """Initialize database tables for multi-user support with migration support."""
-    conn = sqlite3.connect(DB_PATH, timeout=Config.DATABASE_TIMEOUT)
-    conn.execute(
-        "PRAGMA journal_mode=WAL"
-    )  # Write-Ahead Logging for better concurrency
-    conn.execute("PRAGMA synchronous=FULL")  # Ensure data safety
-    cursor = conn.cursor()
-
-    # ── User Records ──
-    cursor.execute(
-        """
-        CREATE TABLE IF NOT EXISTS users (
-            user_id TEXT PRIMARY KEY,
-            name TEXT,
-            email TEXT,
-            picture TEXT,
-            created_at TIMESTAMP
-        )
-    """
-    )
-
-    # ── Sessions (Mission Records) ──
-    cursor.execute(
-        """
-        CREATE TABLE IF NOT EXISTS sessions (
-            session_id TEXT PRIMARY KEY,
-            user_id TEXT,
-            title TEXT,
-            interests TEXT,
-            created_at TIMESTAMP,
-            updated_at TIMESTAMP,
-            FOREIGN KEY(user_id) REFERENCES users(user_id)
-        )
-    """
-    )
-    # Migration: Add user_id if it's missing from existing sessions
-    cursor.execute("PRAGMA table_info(sessions)")
-    columns = [col[1] for col in cursor.fetchall()]
-    if "user_id" not in columns:
-        logger.info("Migrating sessions table: adding user_id column.")
-        cursor.execute("ALTER TABLE sessions ADD COLUMN user_id TEXT")
-
-    # ── User Master Profile (Long-term Memory) ──
-    cursor.execute(
-        """
-        CREATE TABLE IF NOT EXISTS user_master_profile (
-            user_id TEXT PRIMARY KEY,
-            interests TEXT,
-            FOREIGN KEY(user_id) REFERENCES users(user_id)
-        )
-    """
-    )
-
-    # ── Legacy/Global Master Profile (Backward compatibility) ──
-    cursor.execute(
-        """
-        CREATE TABLE IF NOT EXISTS master_profile (
-            key TEXT PRIMARY KEY,
-            value TEXT
-        )
-    """
-    )
-    cursor.execute(
-        "INSERT OR IGNORE INTO master_profile (key, value) VALUES ('global_interests', '[]')"
-    )
-
-    conn.commit()
-    conn.close()
-
-
-init_db()
+# Database initialization is now handled via manual schema_supabase.sql execution.
+# This ensures strict control over cloud infrastructure.
 
 
 # ─── Session Store ───────────────────────────────────────────────────────────
 class SessionStore:
-    """Manages session metadata and user interests in SQLite."""
+    """Manages session metadata and user interests in Supabase."""
 
     @staticmethod
-    def save_session(
-        session_id: str, user_id: str, title: str = None, interests: list = None
-    ):
-        conn = sqlite3.connect(DB_PATH, timeout=Config.DATABASE_TIMEOUT)
-        cursor = conn.cursor()
-        now = datetime.now().isoformat()
-
-        cursor.execute(
-            "SELECT session_id FROM sessions WHERE session_id = ?", (session_id,)
-        )
-        if cursor.fetchone():
-            updates = []
-            params = []
-            if title:
-                updates.append("title = ?")
-                params.append(title)
-            if interests is not None:
-                updates.append("interests = ?")
-                params.append(json.dumps(interests))
-            updates.append("updated_at = ?")
-            params.append(now)
-            params.append(session_id)
-            if updates:
-                cursor.execute(
-                    f"UPDATE sessions SET {', '.join(updates)} WHERE session_id = ?",
-                    params,
-                )
-        else:
-            cursor.execute(
-                "INSERT INTO sessions (session_id, user_id, title, interests, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (
-                    session_id,
-                    user_id,
-                    title or "New Mission",
-                    json.dumps(interests or []),
-                    now,
-                    now,
-                ),
-            )
-        conn.commit()
-        conn.close()
+    def save_session(session_id: str, user_id: str, title: str = None, interests: list = None):
+        if not supabase: return
+        
+        data = {
+            "session_id": session_id,
+            "user_id": user_id,
+        }
+        if title: data["title"] = title
+        if interests is not None: data["interests"] = interests
+        
+        try:
+            supabase.table("sessions").upsert(data).execute()
+        except Exception as e:
+            logger.error(f"Supabase save_session error: {e}")
 
     @staticmethod
     def get_all_sessions(user_id: str):
+        if not supabase: return []
         try:
-            conn = sqlite3.connect(DB_PATH, timeout=Config.DATABASE_TIMEOUT)
-            cursor = conn.cursor()
-            cursor.execute(
-                "SELECT session_id, title, interests, updated_at FROM sessions WHERE user_id = ? ORDER BY updated_at DESC",
-                (user_id,),
-            )
-            rows = cursor.fetchall()
-            conn.close()
+            res = supabase.table("sessions").select("*").eq("user_id", user_id).order("updated_at", desc=True).execute()
             return [
                 {
-                    "id": r[0],
-                    "title": r[1],
-                    "interests": json.loads(r[2]),
-                    "updated_at": r[3],
+                    "id": r["session_id"],
+                    "title": r["title"],
+                    "interests": r["interests"],
+                    "updated_at": r["updated_at"],
                 }
-                for r in rows
+                for r in res.data
             ]
-        except sqlite3.OperationalError as e:
-            if "no such column: user_id" in str(e):
-                logger.warning(
-                    "Forcing late migration: adding user_id to sessions table."
-                )
-                conn = sqlite3.connect(DB_PATH, timeout=Config.DATABASE_TIMEOUT)
-                cursor = conn.cursor()
-                cursor.execute("ALTER TABLE sessions ADD COLUMN user_id TEXT")
-                conn.commit()
-                conn.close()
-                return SessionStore.get_all_sessions(user_id)  # Retry once
-            raise e
+        except Exception as e:
+            logger.error(f"Supabase get_all_sessions error: {e}")
+            return []
 
     @staticmethod
     def delete_session(session_id: str, user_id: str):
-        conn = sqlite3.connect(DB_PATH, timeout=Config.DATABASE_TIMEOUT)
-        cursor = conn.cursor()
-        cursor.execute(
-            "DELETE FROM sessions WHERE session_id = ? AND user_id = ?",
-            (session_id, user_id),
-        )
-        if cursor.rowcount > 0:
-            cursor.execute(
-                "DELETE FROM message_store WHERE session_id = ?", (session_id,)
-            )
-        conn.commit()
-        conn.close()
+        if not supabase: return
+        try:
+            supabase.table("sessions").delete().eq("session_id", session_id).eq("user_id", user_id).execute()
+            # message_store deletion handled by ON DELETE CASCADE in Postgres schema
+        except Exception as e:
+            logger.error(f"Supabase delete_session error: {e}")
 
     @staticmethod
     def get_master_profile(user_id: str):
-        conn = sqlite3.connect(DB_PATH, timeout=Config.DATABASE_TIMEOUT)
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT interests FROM user_master_profile WHERE user_id = ?", (user_id,)
-        )
-        row = cursor.fetchone()
-        conn.close()
-        return json.loads(row[0]) if row else []
+        if not supabase: return []
+        try:
+            res = supabase.table("user_master_profile").select("interests").eq("user_id", user_id).execute()
+            return res.data[0]["interests"] if res.data else []
+        except Exception as e:
+            logger.error(f"Supabase get_master_profile error: {e}")
+            return []
 
     @staticmethod
     def update_master_profile(user_id: str, new_interests: list):
+        if not supabase: return
         current = SessionStore.get_master_profile(user_id)
         combined = list(set(current + new_interests))
-        conn = sqlite3.connect(DB_PATH, timeout=Config.DATABASE_TIMEOUT)
-        cursor = conn.cursor()
-        cursor.execute(
-            "INSERT OR REPLACE INTO user_master_profile (user_id, interests) VALUES (?, ?)",
-            (user_id, json.dumps(combined)),
-        )
-        conn.commit()
-        conn.close()
+        try:
+            supabase.table("user_master_profile").upsert({"user_id": user_id, "interests": combined}).execute()
+        except Exception as e:
+            logger.error(f"Supabase update_master_profile error: {e}")
 
     @staticmethod
     def create_or_update_user(user_id: str, name: str, email: str, picture: str):
-        conn = sqlite3.connect(DB_PATH, timeout=Config.DATABASE_TIMEOUT)
-        cursor = conn.cursor()
-        now = datetime.now().isoformat()
-        cursor.execute(
-            """
-            INSERT INTO users (user_id, name, email, picture, created_at)
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT(user_id) DO UPDATE SET name=excluded.name, picture=excluded.picture
-        """,
-            (user_id, name, email, picture, now),
-        )
-        conn.commit()
-        conn.close()
+        if not supabase: return
+        data = {
+            "user_id": user_id,
+            "name": name,
+            "email": email,
+            "picture": picture
+        }
+        try:
+            supabase.table("users").upsert(data).execute()
+        except Exception as e:
+            logger.error(f"Supabase create_or_update_user error: {e}")
 
 
 # ─── Beru Bot Engine ──────────────────────────────────────────────────────────
 class BeruBot:
     def __init__(self):
-        self.db_url = f"sqlite:///{DB_PATH}"
         self._setup_llm()
 
     def _setup_llm(self):
@@ -358,10 +243,17 @@ class BeruBot:
             self.llm = Ollama(model=Config.OLLAMA_MODEL, base_url=Config.OLLAMA_HOST)
 
     def _get_session_history(self, session_id: str):
-        return SQLChatMessageHistory(
-            session_id=session_id,
-            connection_string=self.db_url,
+        if not Config.DATABASE_URL:
+             # Fallback to ephemeral memory if no DB URL
+             from langchain_community.chat_message_histories import ChatMessageHistory
+             return ChatMessageHistory()
+             
+        # Initialize Postgres connection for LangChain
+        conn = psycopg2.connect(Config.DATABASE_URL)
+        return PostgresChatMessageHistory(
+            connection=conn,
             table_name="message_store",
+            session_id=session_id
         )
 
     async def get_response(
