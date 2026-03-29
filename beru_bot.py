@@ -16,9 +16,12 @@ from typing import Optional, List, Dict
 
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.output_parsers import StrOutputParser
-from langchain_core.messages import HumanMessage, AIMessage
-from langchain_ollama import OllamaLLM as Ollama
+from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
+from langchain_ollama import ChatOllama as Ollama
 from langchain_openai import ChatOpenAI
+from langchain_core.tools import tool
+from langchain.agents import AgentExecutor, create_tool_calling_agent
+from langchain_community.tools import DuckDuckGoSearchRun
 from langchain_core.runnables.history import RunnableWithMessageHistory
 from langchain_community.chat_message_histories import SQLChatMessageHistory
 
@@ -69,8 +72,18 @@ import hmac
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
 
-# OpenAI for Whisper transcription
+# OpenAI for Whisper transcription (API)
 from openai import OpenAI
+
+# Local Whisper for STT (Fallback)
+try:
+    import whisper
+    LOCAL_WHISPER_MODEL = whisper.load_model(Config.WHISPER_MODEL)
+    HAS_LOCAL_WHISPER = True
+    logger.info(f"Local Whisper model ({Config.WHISPER_MODEL}) loaded successfully.")
+except Exception as e:
+    HAS_LOCAL_WHISPER = False
+    logger.warning(f"Local Whisper not available: {e}. Fallback to API.")
 
 # Config
 from config import Config
@@ -394,55 +407,81 @@ class BeruBot:
             else ""
         )
 
+        # Define Tools
+        search = DuckDuckGoSearchRun()
+        tools = [search]
+
+        # Upgrade to Tool Calling with specific prompt
         prompt = ChatPromptTemplate.from_messages(
             [
                 (
                     "system",
                     BERU_SYSTEM_PROMPT
                     + tg_hint
-                    + f"\n[Master Knowledge Context]\n{context_interests}",
+                    + f"\n[Master Knowledge Context]\n{context_interests}\n\nYou have access to search the web if you need real-time data or better information. Arise.",
                 ),
                 MessagesPlaceholder(variable_name="history"),
                 ("human", "{input}"),
+                MessagesPlaceholder(variable_name="agent_scratchpad"),
             ]
         )
 
-        chain = prompt | llm | StrOutputParser()
+        # Handle different LLM types for tool calling
+        if isinstance(llm, ChatOpenAI) or (hasattr(llm, "bind_tools")):
+             agent = create_tool_calling_agent(llm, tools, prompt)
+             agent_executor = AgentExecutor(agent=agent, tools=tools, verbose=False)
+        else:
+             # Fallback for simple LLMs that don't support tool calling yet
+             chain = prompt | llm | StrOutputParser()
+             agent_executor = chain # simple chain
 
         if no_save:
             # Use in-memory history for incognito mode
             from langchain_community.chat_message_histories import ChatMessageHistory
-
             msg_history = ChatMessageHistory()
-
-            # Re-wrap history manually
-            for m in msg_history.messages:
-                pass  # (It's empty anyway)
         else:
             msg_history = self._get_session_history(session_id)
 
+        # Agent with History
+        def get_agent_output(input_dict, config):
+            # Extract input specifically
+            user_input = input_dict.get("input")
+            if isinstance(agent_executor, AgentExecutor):
+                res = agent_executor.invoke(input_dict, config)
+                return res["output"]
+            else:
+                return agent_executor.invoke(input_dict, config)
+
         chain_with_history = RunnableWithMessageHistory(
-            chain,
+            get_agent_output,
             lambda sid: msg_history,
             input_messages_key="input",
             history_messages_key="history",
         )
 
         # Handle image if present
-        content = message
+        # Note: Agents with multi-modal images require specific handling in LangChain 0.2+
+        # If image is present, we temporarily use the simple chain to avoid agent complexity with tools+vision
         if image_base64:
-            # Multimodal support (simplified for OpenAI/Ollama)
-            content = [
-                {"type": "text", "text": message},
-                {
-                    "type": "image_url",
-                    "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"},
-                },
-            ]
+            vision_prompt = ChatPromptTemplate.from_messages([
+                ("system", BERU_SYSTEM_PROMPT + "\nAssess the vision data."),
+                MessagesPlaceholder(variable_name="history"),
+                ("human", [
+                    {"type": "text", "text": message},
+                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"}}
+                ])
+            ])
+            vision_chain = vision_prompt | llm | StrOutputParser()
+            chain_with_history = RunnableWithMessageHistory(
+                vision_chain,
+                lambda sid: msg_history,
+                input_messages_key="input",
+                history_messages_key="history"
+            )
 
         response = await asyncio.to_thread(
             chain_with_history.invoke,
-            {"input": content},
+            {"input": message},
             config={"configurable": {"session_id": session_id}},
         )
 
@@ -907,36 +946,61 @@ async def transcribe_audio(
         raise HTTPException(status_code=503, detail="Whisper API not configured")
 
     try:
-        # Validate file size (max 25MB for Whisper)
+        # Validate file size (max 25MB for Whisper API)
         contents = await audio.read()
         if len(contents) > 25 * 1024 * 1024:
             raise HTTPException(
                 status_code=413, detail="Audio file too large (max 25MB)"
             )
 
-        # Create OpenAI client
-        client = OpenAI(api_key=Config.OPENAI_API_KEY)
+        # Determine file extension from name
+        ext = audio.filename.split('.')[-1] if '.' in audio.filename else 'wav'
+        temp_audio_path = f"tmp_audio_{user_id.split('@')[0]}_{int(datetime.now().timestamp())}.{ext}"
+        
+        with open(temp_audio_path, "wb") as f:
+            f.write(contents)
 
-        # Transcribe using Whisper
-        import io
+        transcript_text = ""
 
-        audio_file = io.BytesIO(contents)
-        audio_file.name = audio.filename or "audio.wav"
+        # TRY LOCAL WHISPER FIRST IF CONFIGURED (Or if no API Key)
+        if HAS_LOCAL_WHISPER:
+            try:
+                logger.info(f"Using local Whisper for {user_id}")
+                result = LOCAL_WHISPER_MODEL.transcribe(temp_audio_path)
+                transcript_text = result.get("text", "")
+            except Exception as local_err:
+                logger.error(f"Local Whisper failed: {local_err}")
 
-        transcript = client.audio.transcriptions.create(
-            model="whisper-1",
-            file=(audio_file.name, audio_file, "audio/wav"),
-            language="en",
-        )
+        # FALLBACK TO API
+        if not transcript_text and Config.OPENAI_API_KEY:
+            try:
+                logger.info(f"Using OpenAI Whisper API for {user_id}")
+                client = OpenAI(api_key=Config.OPENAI_API_KEY)
+                with open(temp_audio_path, "rb") as audio_file:
+                    transcript = client.audio.transcriptions.create(
+                        model="whisper-1",
+                        file=audio_file,
+                        language="en",
+                    )
+                    transcript_text = transcript.text
+            except Exception as api_err:
+                logger.error(f"API Whisper failed: {api_err}")
+
+        # Cleanup
+        if os.path.exists(temp_audio_path):
+            os.remove(temp_audio_path)
+
+        if not transcript_text:
+            raise Exception("No transcription generated from any sources.")
 
         logger.info(
-            f"Audio transcription successful for {user_id}, length: {len(transcript.text)}"
+            f"Audio transcription successful for {user_id}, length: {len(transcript_text)}"
         )
 
         return {
             "status": "success",
-            "text": transcript.text,
-            "transcript": transcript.text,
+            "text": transcript_text,
+            "transcript": transcript_text,
         }
     except Exception as e:
         logger.error(f"Transcription error: {str(e)[:200]}")

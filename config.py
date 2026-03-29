@@ -16,6 +16,9 @@ class Config:
     OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "kimi-k2.5:cloud").strip()
     OLLAMA_API_KEY: str = os.getenv("OLLAMA_API_KEY", "").strip()
     OLLAMA_HOST: str = os.getenv("OLLAMA_HOST", "https://ollama.com").strip()
+    
+    # Transcription Settings
+    WHISPER_MODEL: str = os.getenv("WHISPER_MODEL", "base").strip()
 
     # ── Telegram Bot ──────────────────────────────────────────────────────────
     # Get token from: https://t.me/BotFather

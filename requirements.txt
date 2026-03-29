@@ -19,6 +19,8 @@ pydantic>=2.9.0
 # ── Utilities ─────────────────────────────────────────────────────────────────
 python-dotenv>=1.0.0
 httpx>=0.28.0
+duckduckgo-search>=6.0.0
+openai-whisper>=20240930
 
 # ── Security & rate-limiting ───────────────────────────────────────────────────
 slowapi>=0.1.9             # Rate limiting

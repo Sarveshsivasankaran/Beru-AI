@@ -2193,17 +2193,31 @@
 
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
-        mediaRecorder = new MediaRecorder(stream);
+        
+        // Detect supported mime types
+        const types = ['audio/webm', 'audio/ogg', 'audio/wav', 'audio/mp4'];
+        let supportedType = '';
+        for (const type of types) {
+          if (MediaRecorder.isTypeSupported(type)) {
+            supportedType = type;
+            break;
+          }
+        }
+        
+        mediaRecorder = new MediaRecorder(stream, { mimeType: supportedType });
         audioChunks = [];
 
         mediaRecorder.ondataavailable = (event) => {
-          audioChunks.push(event.data);
+          if (event.data.size > 0) {
+            audioChunks.push(event.data);
+          }
         };
 
         mediaRecorder.onstop = async () => {
-          const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
-          await transcribeAudio(audioBlob);
+          const audioBlob = new Blob(audioChunks, { type: mediaRecorder.mimeType });
+          // Extension helper
+          const ext = mediaRecorder.mimeType.split('/')[1].split(';')[0] || 'wav';
+          await transcribeAudio(audioBlob, `recording.${ext}`);
           audioChunks = [];
         };
 
@@ -2214,10 +2228,10 @@
       }
     }
 
-    async function transcribeAudio(audioBlob) {
+    async function transcribeAudio(audioBlob, filename) {
       try {
         const formData = new FormData();
-        formData.append('audio', audioBlob, 'recording.wav');
+        formData.append('audio', audioBlob, filename);
 
         const response = await fetch('/api/transcribe', {
           method: 'POST',
@@ -2226,6 +2240,8 @@
 
         if (!response.ok) {
           console.error('Transcription failed:', response.status);
+          const err = await response.json();
+          console.error('Error detail:', err.detail);
           return;
         }
 
