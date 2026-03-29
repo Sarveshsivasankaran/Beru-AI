@@ -8,7 +8,6 @@
 import os
 import logging
 import asyncio
-import sqlite3
 import json
 from datetime import datetime
 from pathlib import Path
@@ -250,6 +249,8 @@ class BeruBot:
              return ChatMessageHistory()
              
         # Initialize Postgres connection for LangChain
+        # We don't close this here as LangChain needs it; SQLAlchemy handles pooling in other versions,
+        # but for simple PostgresChatMessageHistory, it uses the connection.
         conn = psycopg2.connect(Config.DATABASE_URL)
         return PostgresChatMessageHistory(
             connection=conn,
@@ -713,16 +714,14 @@ async def delete_session_history(
 async def update_session_title(
     session_id: str, payload: dict, user_id: str = Depends(get_current_user)
 ):
-    # Authorization check
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute(
-        "SELECT user_id FROM sessions WHERE session_id = ? LIMIT 1", (session_id,)
-    )
-    session_row = cursor.fetchone()
-    conn.close()
+    if not supabase:
+         raise HTTPException(status_code=503, detail="Shadow Realm connection not established.")
 
-    if session_row and session_row[0] != user_id:
+    # Authorization check
+    res = supabase.table("sessions").select("user_id").eq("session_id", session_id).execute()
+    session_row = res.data[0] if res.data else None
+
+    if session_row and session_row["user_id"] != user_id:
         if Config.LOG_SECURITY_EVENTS:
             security_logger.warning(f"Unauthorized session update attempt by {user_id}")
         raise HTTPException(status_code=403, detail="Access denied")
@@ -739,19 +738,17 @@ async def clear_session_history(
 ):
     session_id = payload.get("session_id")
     if session_id:
-        # Verify user owns this session
-        conn = sqlite3.connect(DB_PATH, timeout=Config.DATABASE_TIMEOUT)
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT user_id FROM sessions WHERE session_id = ? LIMIT 1", (session_id,)
-        )
-        session_row = cursor.fetchone()
-        conn.close()
+        if not supabase:
+             raise HTTPException(status_code=503, detail="Shadow Realm connection not established.")
 
-        if session_row and session_row[0] != user_id:
-            if Config.LOG_SECURITY_EVENTS:
-                security_logger.warning(f"Unauthorized clear attempt by {user_id}")
-            raise HTTPException(status_code=403, detail="Access denied")
+        # Verify user owns this session
+        res = supabase.table("sessions").select("user_id").eq("session_id", session_id).execute()
+        session_row = res.data[0] if res.data else None
+
+        if not session_row or session_row["user_id"] != user_id:
+             if Config.LOG_SECURITY_EVENTS:
+                 security_logger.warning(f"Unauthorized clear attempt by {user_id}")
+             raise HTTPException(status_code=403, detail="Access denied")
 
         bot = BeruBot()
         bot.clear_history(session_id)
@@ -812,7 +809,6 @@ async def transcribe_audio(
         transcript_text = ""
 
         # PRIORITIZE API for speed/accuracy if key exists
-        transcript_text = ""
         if Config.OPENAI_API_KEY:
             try:
                 logger.info(f"Using OpenAI Whisper API for {user_id}")
