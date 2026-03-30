@@ -244,19 +244,24 @@ class BeruBot:
 
     def _get_session_history(self, session_id: str):
         if not Config.DATABASE_URL:
-             # Fallback to ephemeral memory if no DB URL
-             from langchain_community.chat_message_histories import ChatMessageHistory
-             return ChatMessageHistory()
-             
-        # Initialize Postgres connection for LangChain
-        # We don't close this here as LangChain needs it; SQLAlchemy handles pooling in other versions,
-        # but for simple PostgresChatMessageHistory, it uses the connection.
-        conn = psycopg2.connect(Config.DATABASE_URL)
-        return PostgresChatMessageHistory(
-            connection=conn,
-            table_name="message_store",
-            session_id=session_id
-        )
+            # Fallback to ephemeral memory if no DB URL
+            from langchain_community.chat_message_histories import ChatMessageHistory
+            return ChatMessageHistory()
+            
+        try:
+            # Initialize Postgres connection for LangChain
+            # We don't close this here as LangChain needs it; SQLAlchemy handles pooling in other versions,
+            # but for simple PostgresChatMessageHistory, it uses the connection.
+            conn = psycopg2.connect(Config.DATABASE_URL)
+            return PostgresChatMessageHistory(
+                connection=conn,
+                table_name="message_store",
+                session_id=session_id
+            )
+        except Exception as e:
+            logger.error(f"Postgres history connection failed: {e}. Falling back to ephemeral storage.")
+            from langchain_community.chat_message_histories import ChatMessageHistory
+            return ChatMessageHistory()
 
     async def get_response(
         self,
