@@ -256,8 +256,8 @@ class BeruBot:
             # but here we follow the standard sync pattern for the ChatMessageHistory.
             sync_connection = psycopg.connect(Config.DATABASE_URL)
             return PostgresChatMessageHistory(
-                table_name="message_store",
-                session_id=session_id,
+                "message_store",
+                session_id,
                 sync_connection=sync_connection
             )
         except Exception as e:
@@ -699,10 +699,11 @@ async def get_history(session_id: str, user_id: str = Depends(get_current_user))
         raise HTTPException(status_code=403, detail="Access denied")
 
     bot = BeruBot()
-    history = bot.get_session_history(session_id)
+    history_obj = bot._get_session_history(session_id)
+    history_messages = history_obj.messages
     
     formatted_history = []
-    for m in history:
+    for m in history_messages:
         role = "user"
         if isinstance(m, AIMessage):
             role = "beru"
