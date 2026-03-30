@@ -7,12 +7,13 @@ langchain-ollama>=0.3.0
 langchain-postgres>=0.0.12
 
 # ── LLM Providers ─────────────────────────────────────────────────────────────
-openai>=1.50.0          # For GPT-4o-mini (optional)
-# ollama>=0.3.0         # Optional for local deployment
+openai>=1.50.0
+# ollama>=0.3.0
 
 # ── Cloud Storage (Supabase) ──────────────────────────────────────────────────
 supabase>=2.11.0
 psycopg2-binary>=2.9.9
+psycopg[binary]
 
 # ── Telegram Bot ──────────────────────────────────────────────────────────────
 python-telegram-bot>=21.0.0
@@ -20,20 +21,20 @@ python-telegram-bot>=21.0.0
 # ── Web Server ────────────────────────────────────────────────────────────────
 fastapi>=0.115.0
 uvicorn[standard]>=0.32.0
+gunicorn>=23.0.0
 pydantic>=2.9.0
-itsdangerous>=2.1.2         # Required for SessionMiddleware
-python-multipart>=0.0.9    # Required for UploadFile (Whisper)
-google-auth>=2.29.0         # Required for OAuth Token verification
+itsdangerous>=2.1.2
+python-multipart>=0.0.9
+google-auth>=2.29.0
 
 # ── Utilities ─────────────────────────────────────────────────────────────────
 python-dotenv>=1.0.0
 httpx>=0.28.0
-# openai-whisper>=20240930  # Optional: Vercel functions have short timeouts
 
 # ── Security & rate-limiting ───────────────────────────────────────────────────
-slowapi>=0.1.9             # Rate limiting
-cryptography>=43.0.0       # Encryption
-python-jose>=3.3.0         # JWT tokens
-passlib>=1.7.4             # Password hashing
-bcrypt>=4.0.0              # Secure password hashing
-secure>=0.3.0              # HTTP headers security
+slowapi>=0.1.9
+cryptography>=43.0.0
+python-jose>=3.3.0
+passlib>=1.7.4
+bcrypt>=4.0.0
+secure>=0.3.0

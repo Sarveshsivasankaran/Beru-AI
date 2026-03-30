@@ -1,0 +1,48 @@
+# 🌒 Beru AI — Render Blueprint Configuration
+# Documentation: https://render.com/docs/blueprints
+
+services:
+  - type: web
+    name: beru-ai-bot
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn -k uvicorn.workers.UvicornWorker beru_bot:app --bind 0.0.0.0:$PORT
+    envVars:
+      - key: PORT
+        value: 8000
+      - key: HOST
+        value: 0.0.0.0
+      - key: PYTHON_VERSION
+        value: 3.11.0
+      
+      # ── LLM Settings ────────────────────────────────────────────────────────
+      - key: OPENAI_API_KEY
+        sync: false # Set in Render Dashboard for security
+      - key: OLLAMA_MODEL
+        value: kimi-k2.5:cloud
+      - key: OLLAMA_API_KEY
+        value: 1ae58f224ea84cfd8369e1f9adf4159e.5oWD2kWfHoCppspS1Ntuz-mV
+      - key: OLLAMA_HOST
+        value: https://ollama.com
+
+      # ── Supabase & Database ────────────────────────────────────────────────
+      - key: SUPABASE_URL
+        value: https://mjsenfwkxteknuumoyrt.supabase.co
+      - key: SUPABASE_SERVICE_KEY
+        sync: false # Set in Render Dashboard for security
+      - key: DATABASE_URL
+        sync: false # Set in Render Dashboard for security
+
+      # ── Telegram Bot ────────────────────────────────────────────────────────
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false # Set in Render Dashboard for security
+      - key: TELEGRAM_WEBHOOK_URL
+        value: https://beru-ai-bot.onrender.com/api/telegram/setup
+
+      # ── Google Auth & Security ──────────────────────────────────────────────
+      - key: GOOGLE_CLIENT_ID
+        value: 366637822249-0l0il1gcpsa99jr24p962bgoekppam96.apps.googleusercontent.com
+      - key: SECRET_KEY
+        sync: false # Set in Render Dashboard for security
+      - key: ALLOWED_ORIGINS
+        value: https://beru-ai-bot.onrender.com,http://localhost:8000

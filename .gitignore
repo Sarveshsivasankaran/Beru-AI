@@ -1,7 +1,37 @@
+# 🌒 Beru AI — Ignored Dimensions
+
+# Environment & Secrets
 .env
-beru.db
+*.env.local
+
+# Python 
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+venv/
+env/
+.venv/
+
+# Database (Shadow Records)
+beru.db
+*.sqlite3
+
+# Audio & Temporary Files
 tmp_audio_*
- recording.*
- .vscode/
+recording.*
+*.wav
+*.mp3
+
+# IDE / Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Deployment (Vercel)
+.vercel/
+
+# Artifacts & Trace
+.pytest_cache/
+.coverage
+htmlcov/
