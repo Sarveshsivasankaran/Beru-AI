@@ -21,7 +21,8 @@ from langchain_openai import ChatOpenAI
 from langchain_core.tools import tool
 from langchain_core.runnables.history import RunnableWithMessageHistory
 from langchain_postgres import PostgresChatMessageHistory
-import psycopg2
+import psycopg
+from psycopg.rows import dict_row
 from supabase import create_client, Client
 
 # Telegram
@@ -249,14 +250,15 @@ class BeruBot:
             return ChatMessageHistory()
             
         try:
-            # Initialize Postgres connection for LangChain
-            # We don't close this here as LangChain needs it; SQLAlchemy handles pooling in other versions,
-            # but for simple PostgresChatMessageHistory, it uses the connection.
-            conn = psycopg2.connect(Config.DATABASE_URL)
+            # Note: langchain-postgres uses psycopg (v3)
+            # We pass a fresh sync_connection for the history object
+            # This is pooled or managed by the library internally if passed as a connection string,
+            # but here we follow the standard sync pattern for the ChatMessageHistory.
+            sync_connection = psycopg.connect(Config.DATABASE_URL)
             return PostgresChatMessageHistory(
-                connection=conn,
                 table_name="message_store",
-                session_id=session_id
+                session_id=session_id,
+                sync_connection=sync_connection
             )
         except Exception as e:
             logger.error(f"Postgres history connection failed: {e}. Falling back to ephemeral storage.")
@@ -967,6 +969,20 @@ async def read_root(request: Request):
 # Mount everything else as static
 app.mount("/static", StaticFiles(directory="."), name="static")
 app.mount("/images", StaticFiles(directory="images"), name="images")
+
+# ─── App Startup & Shutdown ──────────────────────────────────────────────────
+@app.on_event("startup")
+async def startup_event():
+    # Sync database schema for chat history
+    if Config.DATABASE_URL:
+        try:
+            logger.info("Initializing Shadow Realm Database Schema...")
+            with psycopg.connect(Config.DATABASE_URL) as conn:
+                PostgresChatMessageHistory.create_tables(conn, "message_store")
+            logger.info("Database schema initialized successfully.")
+        except Exception as e:
+            logger.error(f"Failed to initialize database schema: {e}")
+
 
 if __name__ == "__main__":
     uvicorn.run(app, host=Config.HOST, port=Config.PORT)
