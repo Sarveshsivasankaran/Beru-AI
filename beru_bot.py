@@ -543,6 +543,14 @@ class ChatRequest(BaseModel):
         return v.strip()
 
 
+@app.get("/api/config")
+async def get_config():
+    """Return public configuration for the frontend"""
+    return {
+        "google_client_id": Config.GOOGLE_CLIENT_ID,
+    }
+
+
 @app.post("/api/auth/google")
 async def google_auth(auth: AuthRequest, request: Request):
     try:
