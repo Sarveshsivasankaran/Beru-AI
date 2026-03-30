@@ -934,7 +934,7 @@ async def telegram_webhook(request: Request):
         return {"status": "error", "message": str(e)}
 
 
-@app.get("/api/telegram/setup")
+@app.api_route("/api/telegram/setup", methods=["GET", "POST"])
 async def telegram_setup():
     if not Config.TELEGRAM_BOT_TOKEN or not Config.TELEGRAM_WEBHOOK_URL:
         return {"status": "error", "message": "Bot token or Webhook URL missing."}
