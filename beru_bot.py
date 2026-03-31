@@ -227,23 +227,23 @@ class BeruBot:
 
     def _get_session_history(self, session_id: str):
         if not Config.DATABASE_URL:
-            # Fallback to ephemeral memory if no DB URL
+            # Fallback to ephemeral memory ONLY if explicitly unconfigured
+            logger.warning(f"Shadow Realm DATABASE_URL missing. Using ephemeral shadows for {session_id}.")
             from langchain_community.chat_message_histories import ChatMessageHistory
             return ChatMessageHistory()
             
         try:
-            # Senior Fix: Use the connection pool. 
-            # We use a connection string here because PostgresChatMessageHistory handles 
-            # its own connection lifecycle when passed a string, preventing leaks.
+            # We use the connection string to allow PostgresChatMessageHistory to manage 
+            # its own lifecycle per transaction/query.
             return PostgresChatMessageHistory(
                 "message_store",
                 session_id,
                 connection_string=Config.DATABASE_URL
             )
         except Exception as e:
-            logger.error(f"Postgres history connection failed: {e}. Falling back to ephemeral storage.")
-            from langchain_community.chat_message_histories import ChatMessageHistory
-            return ChatMessageHistory()
+            # Fail loudly if DB is configured but unreachable
+            logger.error(f"🛑 CRITICAL - Shadow Domain Unreachable: {e}")
+            raise  # Propagate the error so the request fails clearly instead of showing empty history
 
     async def get_response(
         self,
