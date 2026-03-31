@@ -65,12 +65,19 @@ class Config:
     # ── Supabase Configuration ────────────────────────────────────────────────
     SUPABASE_URL: str = os.getenv("SUPABASE_URL", "").strip()
     SUPABASE_SERVICE_KEY: str = os.getenv("SUPABASE_SERVICE_KEY", "").strip()
-    # Connection string for direct Postgres access (e.g. for LangChain history)
-    DATABASE_URL: str = os.getenv("DATABASE_URL", "").strip()
-
+    
     # ── Database Pool Settings ──────────────────────────────────────────────
     DB_POOL_MIN: int = int(os.getenv("DB_POOL_MIN", "1"))
     DB_POOL_MAX: int = int(os.getenv("DB_POOL_MAX", "10"))
+
+# Senior Fix: Compute the final DATABASE_URL with auto-patching outside the class for static access
+_raw_url = os.getenv("DATABASE_URL", "").strip()
+if _raw_url and ("supabase.co" in _raw_url or "supabase.com" in _raw_url):
+    if "sslmode=" not in _raw_url:
+        _separator = "&" if "?" in _raw_url else "?"
+        Config.DATABASE_URL = f"{_raw_url}{_separator}sslmode=require"
+else:
+    Config.DATABASE_URL = _raw_url
 
     # ── Security Headers ─────────────────────────────────────────────────────
     ENABLE_HSTS: bool = (

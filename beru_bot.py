@@ -644,6 +644,14 @@ async def chat_endpoint(req: ChatRequest, request: Request, user_id: str = Depen
             no_save=req.no_save,
         )
         return {"response": response}
+    except (psycopg.Error, ConnectionError) as db_err:
+        error_msg = str(db_err)
+        logger.error(f"Shadow Realm Database Error: {error_msg}")
+        # Identify common Render/Supabase IPv6 issue
+        detail = "Shadow realm connection lost. Check your DATABASE_URL sigil (configuration)."
+        if "Network is unreachable" in error_msg:
+             detail = "Shadow Realm connection unreachable (IPv6 issue). Update your DATABASE_URL in Render to use the Pooler address (Port 6543) with ?sslmode=require."
+        raise HTTPException(status_code=503, detail=detail)
     except HTTPException:
         raise
     except ValidationError as e:
@@ -697,6 +705,11 @@ async def get_history(session_id: str, user_id: str = Depends(get_current_user))
         })
 
     return {"history": formatted_history}
+    
+    except (psycopg.Error, ConnectionError) as db_err:
+        logger.error(f"Shadow Realm Database History Error: {db_err}")
+        detail = "Shadow realm memory bank unreachable. Switch your DATABASE_URL on Render to the Port 6543 pooler." if "Network is unreachable" in str(db_err) else "Shadow realm history unavailable."
+        raise HTTPException(status_code=503, detail=detail)
 
 
 @app.get("/api/sessions")
