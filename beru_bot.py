@@ -666,50 +666,56 @@ async def chat_endpoint(req: ChatRequest, request: Request, user_id: str = Depen
 
 @app.get("/api/history/{session_id}")
 async def get_history(session_id: str, user_id: str = Depends(get_current_user)):
-    supabase = get_supabase()
-    if not supabase:
-         raise HTTPException(status_code=503, detail="Shadow Realm connection not established.")
+    try:
+        supabase = get_supabase()
+        if not supabase:
+             raise HTTPException(status_code=503, detail="Shadow Realm connection not established.")
 
-    # Authorization: verify user owns this session
-    res = supabase.table("sessions").select("user_id").eq("session_id", session_id).execute()
-    session_row = res.data[0] if res.data else None
+        # Authorization: verify user owns this session
+        res = supabase.table("sessions").select("user_id").eq("session_id", session_id).execute()
+        session_row = res.data[0] if res.data else None
 
-    if not session_row:
-        raise HTTPException(status_code=404, detail="Session not found")
+        if not session_row:
+            raise HTTPException(status_code=404, detail="Session not found")
 
-    if session_row["user_id"] != user_id:
-        if Config.LOG_SECURITY_EVENTS:
-            security_logger.warning(f"Unauthorized history access attempt by {user_id}")
-        raise HTTPException(status_code=403, detail="Access denied")
+        if session_row["user_id"] != user_id:
+            if Config.LOG_SECURITY_EVENTS:
+                security_logger.warning(f"Unauthorized history access attempt by {user_id}")
+            raise HTTPException(status_code=403, detail="Access denied")
 
-    bot = BeruBot()
-    history_obj = bot._get_session_history(session_id)
-    history_messages = history_obj.messages
-    
-    formatted_history = []
-    for m in history_messages:
-        role = "user"
-        if isinstance(m, AIMessage):
-            role = "beru"
-        elif hasattr(m, "type") and m.type == "ai":
-            role = "beru"
-            
-        content = m.content
-        # Sometimes LangChain returns content as a list or dict if it's complex
-        if not isinstance(content, str):
-            content = str(content)
-            
-        formatted_history.append({
-            "role": role,
-            "content": content
-        })
+        bot = BeruBot()
+        history_obj = bot._get_session_history(session_id)
+        history_messages = history_obj.messages
+        
+        formatted_history = []
+        for m in history_messages:
+            role = "user"
+            if isinstance(m, AIMessage):
+                role = "beru"
+            elif hasattr(m, "type") and m.type == "ai":
+                role = "beru"
+                
+            content = m.content
+            # Sometimes LangChain returns content as a list or dict if it's complex
+            if not isinstance(content, str):
+                content = str(content)
+                
+            formatted_history.append({
+                "role": role,
+                "content": content
+            })
 
-    return {"history": formatted_history}
+        return {"history": formatted_history}
     
     except (psycopg.Error, ConnectionError) as db_err:
         logger.error(f"Shadow Realm Database History Error: {db_err}")
         detail = "Shadow realm memory bank unreachable. Switch your DATABASE_URL on Render to the Port 6543 pooler." if "Network is unreachable" in str(db_err) else "Shadow realm history unavailable."
         raise HTTPException(status_code=503, detail=detail)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Unexpected history error: {e}")
+        raise HTTPException(status_code=500, detail="An error occurred retrieving history.")
 
 
 @app.get("/api/sessions")
