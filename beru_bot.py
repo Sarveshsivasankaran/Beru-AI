@@ -21,7 +21,7 @@ from langchain_openai import ChatOpenAI
 from langchain_core.tools import tool
 from langchain_core.runnables.history import RunnableWithMessageHistory
 from langchain_postgres import PostgresChatMessageHistory
-from database import DatabaseManager
+from database import DatabaseManager, get_supabase
 import psycopg
 from psycopg.rows import dict_row
 
@@ -658,9 +658,10 @@ async def chat_endpoint(req: ChatRequest, request: Request, user_id: str = Depen
         logger.warning(f"Validation error: {str(e)[:200]}")
         raise HTTPException(status_code=400, detail="Invalid request format")
     except Exception as e:
-        logger.error(f"Chat error: {str(e)[:200]}")
+        err_type = type(e).__name__
+        logger.error(f"Chat error ({err_type}): {e}")
         raise HTTPException(
-            status_code=500, detail="An error occurred processing your request"
+            status_code=500, detail=f"Battle Error ({err_type}): {str(e)}"
         )
 
 
@@ -714,8 +715,9 @@ async def get_history(session_id: str, user_id: str = Depends(get_current_user))
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Unexpected history error: {e}")
-        raise HTTPException(status_code=500, detail="An error occurred retrieving history.")
+        err_type = type(e).__name__
+        logger.error(f"Unexpected history error ({err_type}): {e}")
+        raise HTTPException(status_code=500, detail=f"Shadow Realm Link Failure ({err_type}): {str(e)}")
 
 
 @app.get("/api/sessions")
