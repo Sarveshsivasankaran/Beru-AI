@@ -144,6 +144,7 @@ class SessionStore:
 
     @staticmethod
     def get_all_sessions(user_id: str):
+        supabase = get_supabase()
         if not supabase: return []
         try:
             res = supabase.table("sessions").select("*").eq("user_id", user_id).order("updated_at", desc=True).execute()
@@ -162,6 +163,7 @@ class SessionStore:
 
     @staticmethod
     def delete_session(session_id: str, user_id: str):
+        supabase = get_supabase()
         if not supabase: return
         try:
             supabase.table("sessions").delete().eq("session_id", session_id).eq("user_id", user_id).execute()
@@ -171,6 +173,7 @@ class SessionStore:
 
     @staticmethod
     def get_master_profile(user_id: str):
+        supabase = get_supabase()
         if not supabase: return []
         try:
             res = supabase.table("user_master_profile").select("interests").eq("user_id", user_id).execute()
@@ -181,6 +184,7 @@ class SessionStore:
 
     @staticmethod
     def update_master_profile(user_id: str, new_interests: list):
+        supabase = get_supabase()
         if not supabase: return
         current = SessionStore.get_master_profile(user_id)
         combined = list(set(current + new_interests))
@@ -344,6 +348,7 @@ class BeruBot:
 
     async def _extract_interests(self, session_id: str, user_msg: str, ai_msg: str):
         """Extract information and save to Master Profile for permanent memory."""
+        supabase = get_supabase()
         if not supabase: return
         try:
             # Identify current user
@@ -653,6 +658,7 @@ async def chat_endpoint(req: ChatRequest, request: Request, user_id: str = Depen
 
 @app.get("/api/history/{session_id}")
 async def get_history(session_id: str, user_id: str = Depends(get_current_user)):
+    supabase = get_supabase()
     if not supabase:
          raise HTTPException(status_code=503, detail="Shadow Realm connection not established.")
 
@@ -687,7 +693,7 @@ async def get_history(session_id: str, user_id: str = Depends(get_current_user))
             
         formatted_history.append({
             "role": role,
-            "content": html.escape(content[:10000])
+            "content": content
         })
 
     return {"history": formatted_history}
@@ -711,6 +717,7 @@ async def delete_session_history(
 async def update_session_title(
     session_id: str, payload: dict, user_id: str = Depends(get_current_user)
 ):
+    supabase = get_supabase()
     if not supabase:
          raise HTTPException(status_code=503, detail="Shadow Realm connection not established.")
 
@@ -735,6 +742,7 @@ async def clear_session_history(
 ):
     session_id = payload.get("session_id")
     if session_id:
+        supabase = get_supabase()
         if not supabase:
              raise HTTPException(status_code=503, detail="Shadow Realm connection not established.")
 

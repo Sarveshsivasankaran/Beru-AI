@@ -2366,6 +2366,7 @@
         if (label) label.innerText = `SESSION · ${id.substring(0, 8).toUpperCase()}`;
 
         msgContainer.innerHTML = '';
+        messageHistory = [];
 
         try {
           const res = await fetch(`/api/history/${id}`);
