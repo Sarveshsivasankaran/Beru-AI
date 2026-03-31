@@ -59,3 +59,10 @@ class DatabaseManager:
             cls._pool.close()
             logger.info("Database connection pool closed.")
             cls._pool = None
+
+# Standalone helper functions for easier access
+def get_pool():
+    return DatabaseManager.get_pool()
+
+def get_supabase():
+    return DatabaseManager.get_supabase()
