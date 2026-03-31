@@ -12,6 +12,7 @@ Beru has evolved from a simple bot into a production-grade shadow entity:
 - **Frontend**: Glassmorphic SPA (HTML/Tailwind/Vanilla JS) — Beautiful and responsive across all dimensions (mobile & desktop).
 - **Hosting**: Render (Persistent Web Service) — Reliable and always awake.
 - **Intelligence**: Ollama (Kimi K2.5) or OpenAI (GPT-4o-mini).
+- **Standalone Bot**: See the [Telegram Bot project](file:///h:/Program%20files/Beru-AI/telegram_bot/README.md) for independent mobile deployment.
 
 ---
 
@@ -35,10 +36,10 @@ This repository is optimized for **Render Blueprints**:
    - `DATABASE_URL`: Your Postgres connection URI.
    - `SECRET_KEY`: A long random string for session security.
 
-### 3. Telegram Setup
-Once your service is live (e.g., `https://your-app.onrender.com`), visit:
-`https://your-app.onrender.com/api/telegram/setup`
-This will automatically link your Telegram bot to the new server.
+### 3. Telegram Bot (Standalone)
+The Telegram bot is now a **completely separate project** located in the `telegram_bot/` folder. This allows you to deploy it independently (e.g., to Vercel or a second Render service).
+
+Refere to [telegram_bot/README.md](file:///h:/Program%20files/Beru-AI/telegram_bot/README.md) for independent setup.
 
 ---
 

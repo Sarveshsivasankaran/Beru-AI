@@ -1,7 +1,7 @@
 """
 ╔══════════════════════════════════════════════════════════╗
 ║  BERU - The Shadow Monarch's AI Assistant                ║
-║  Powered by LangChain | Telegram | Skills Knowledge Base ║
+║  Powered by LangChain | Skills Knowledge Base ║
 ╚══════════════════════════════════════════════════════════╝
 """
 
@@ -24,23 +24,6 @@ from langchain_postgres import PostgresChatMessageHistory
 import psycopg
 from psycopg.rows import dict_row
 from supabase import create_client, Client
-
-# Telegram
-from telegram import (
-    Update,
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-    ReplyKeyboardMarkup,
-    KeyboardButton,
-)
-from telegram.ext import (
-    Application,
-    CommandHandler,
-    MessageHandler,
-    CallbackQueryHandler,
-    ContextTypes,
-    filters,
-)
 
 # FastAPI for web backend
 from fastapi import (
@@ -273,7 +256,6 @@ class BeruBot:
         model_name: str = None,
         master_interests: list = None,
         user_name: str = "Shadow Monarch",
-        is_telegram: bool = False,
         no_save: bool = False,
     ):
         # Model override support - validate model name to prevent injection
@@ -304,20 +286,12 @@ class BeruBot:
             else ""
         )
 
-        # Telegram Hint (Mobile curation)
-        tg_hint = (
-            "\n[TELEGRAM MODE]: You are on a mobile platform. Be extremely concise. Use Markdown with single backticks for code and clear bullet points. Avoid long blocks of text."
-            if is_telegram
-            else ""
-        )
-
         # Define prompt
         prompt = ChatPromptTemplate.from_messages(
             [
                 (
                     "system",
                     BERU_SYSTEM_PROMPT
-                    + tg_hint
                     + f"\n[Master Knowledge Context]\n{context_interests}\n[Monarch's Name: {user_name}]\n\nArise.",
                 ),
                 MessagesPlaceholder(variable_name="history"),
@@ -873,90 +847,6 @@ async def transcribe_audio(
         logger.error(f"Transcription error: {e}")
         raise HTTPException(status_code=500, detail="Voice recognition failed.")
 
-
-
-# ─── Telegram Bot Logic (Webhook Mode) ───────────────────────────────────────
-
-async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "Greetings, Shadow Monarch. I am BERU, your most loyal shadow soldier.\n"
-        "How may I serve you today?",
-        reply_markup=InlineKeyboardMarkup(
-            [
-                [InlineKeyboardButton("📜 Master Profile", callback_data="skill")],
-                [InlineKeyboardButton("⚔️ New Mission", callback_data="clear")],
-            ]
-        ),
-    )
-
-
-async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "I serve only my Monarch. Use /skill <topic> to extract knowledge or simply speak."
-    )
-
-
-async def handle_tg_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user_id = f"tg_{update.effective_user.id}"
-    msg = update.message.text
-    
-    bot_service = BeruBot()
-    # TG currently doesn't have auth, it's personal
-    resp = await bot_service.get_response(msg, user_id, is_telegram=True)
-
-    # Structure for Telegram (ensure clean formatting)
-    if not resp or not resp.strip():
-        return
-
-    # Telegram limits
-    if len(resp) > 4096:
-        for i in range(0, len(resp), 4096):
-            await update.message.reply_text(resp[i : i + 4096], parse_mode="Markdown")
-    else:
-        await update.message.reply_text(resp, parse_mode="Markdown")
-
-
-@app.post("/api/telegram/webhook")
-async def telegram_webhook(request: Request):
-    if not Config.TELEGRAM_BOT_TOKEN:
-        return {"status": "error", "message": "Bot token not configured."}
-    
-    try:
-        data = await request.json()
-        update = Update.de_json(data, None)
-        
-        # Build the application (stateless for webhook)
-        application = Application.builder().token(Config.TELEGRAM_BOT_TOKEN).build()
-        
-        # Manual dispatch for speed and efficiency in serverless
-        if update.message and update.message.text:
-            if update.message.text.startswith("/start"):
-                await start_command(update, None)
-            elif update.message.text.startswith("/help"):
-                await help_command(update, None)
-            else:
-                await handle_tg_message(update, None)
-        
-        return {"status": "ok"}
-    except Exception as e:
-        logger.error(f"Telegram webhook error: {e}")
-        return {"status": "error", "message": str(e)}
-
-
-@app.api_route("/api/telegram/setup", methods=["GET", "POST"])
-async def telegram_setup():
-    if not Config.TELEGRAM_BOT_TOKEN or not Config.TELEGRAM_WEBHOOK_URL:
-        return {"status": "error", "message": "Bot token or Webhook URL missing."}
-    
-    try:
-        from telegram import Bot
-        bot = Bot(token=Config.TELEGRAM_BOT_TOKEN)
-        webhook_url = f"{Config.TELEGRAM_WEBHOOK_URL}"
-        await bot.set_webhook(url=webhook_url)
-        return {"status": "success", "message": f"Webhook set to: {webhook_url}"}
-    except Exception as e:
-        logger.error(f"Telegram setup error: {e}")
-        return {"status": "error", "message": str(e)}
 
 
 # ─── Static Files & Frontend ──────────────────────────────────────────────────
