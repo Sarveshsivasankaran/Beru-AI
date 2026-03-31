@@ -17,16 +17,26 @@ class DatabaseManager:
                 return None
             
             try:
-                # Initialize connection pool for psycopg3
+                # Senior Fix: Use the ConnectionPool with a timeout and clear error messages
+                # for common Render/Supabase IPv6 issues.
                 cls._pool = ConnectionPool(
                     conninfo=Config.DATABASE_URL,
-                    min_size=1,
-                    max_size=10,
-                    kwargs={"autocommit": True}
+                    min_size=Config.DB_POOL_MIN,
+                    max_size=Config.DB_POOL_MAX,
+                    kwargs={
+                        "autocommit": True,
+                        "prepare_threshold": 0,
+                        "connect_timeout": 10
+                    }
                 )
                 logger.info("Database connection pool initialized.")
             except Exception as e:
-                logger.error(f"Failed to initialize database pool: {e}")
+                error_msg = str(e)
+                if "Network is unreachable" in error_msg:
+                    logger.error("🛑 SHADOW REALM ERROR: Network is unreachable (IPv6 issue).")
+                    logger.error("💡 TIP: Render uses IPv4. Switch your DATABASE_URL to use the Supabase Pooler (Port 6543).")
+                else:
+                    logger.error(f"Failed to initialize database pool: {e}")
                 return None
         return cls._pool
 

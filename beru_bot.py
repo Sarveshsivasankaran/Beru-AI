@@ -864,11 +864,17 @@ async def startup_event():
     if Config.DATABASE_URL:
         try:
             logger.info("Initializing Shadow Realm Database Schema...")
-            with psycopg.connect(Config.DATABASE_URL) as conn:
+            # We use a direct connection here with a 10s timeout to ensure tables exist
+            with psycopg.connect(Config.DATABASE_URL, connect_timeout=10) as conn:
                 PostgresChatMessageHistory.create_tables(conn, "message_store")
             logger.info("Database schema initialized successfully.")
         except Exception as e:
-            logger.error(f"Failed to initialize database schema: {e}")
+            error_msg = str(e)
+            if "Network is unreachable" in error_msg:
+                logger.error("🛑 SHADOW REALM ERROR: Database shadow sigil (connection) failed due to network unreachable (IPv6 issue).")
+                logger.error("💡 TIP: Your Render instance cannot talk to Supabase via IPv6. Please update your DATABASE_URL in Render to use the Pooler address (Port 6543) with ?sslmode=require.")
+            else:
+                logger.error(f"Failed to initialize database schema: {e}")
 
 
 if __name__ == "__main__":
