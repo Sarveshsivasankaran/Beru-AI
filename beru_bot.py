@@ -21,9 +21,9 @@ from langchain_openai import ChatOpenAI
 from langchain_core.tools import tool
 from langchain_core.runnables.history import RunnableWithMessageHistory
 from langchain_postgres import PostgresChatMessageHistory
+from database import DatabaseManager
 import psycopg
 from psycopg.rows import dict_row
-from supabase import create_client, Client
 
 # FastAPI for web backend
 from fastapi import (
@@ -112,16 +112,9 @@ Conversation:
 {history}
 """
 
-# ─── Supabase Client Setup ───────────────────────────────────────────────────
-supabase: Client = None
-if Config.SUPABASE_URL and Config.SUPABASE_SERVICE_KEY:
-    try:
-        supabase = create_client(Config.SUPABASE_URL, Config.SUPABASE_SERVICE_KEY)
-        logger.info("Supabase client initialized successfully.")
-    except Exception as e:
-        logger.error(f"Failed to initialize Supabase client: {e}")
-else:
-    logger.warning("Supabase credentials missing. Cloud residency disabled.")
+# ─── Database Client Access ──────────────────────────────────────────────────
+def get_supabase():
+    return DatabaseManager.get_supabase()
 
 
 # Database initialization is now handled via manual schema_supabase.sql execution.
@@ -134,6 +127,7 @@ class SessionStore:
 
     @staticmethod
     def save_session(session_id: str, user_id: str, title: str = None, interests: list = None):
+        supabase = get_supabase()
         if not supabase: return
         
         data = {
@@ -197,6 +191,7 @@ class SessionStore:
 
     @staticmethod
     def create_or_update_user(user_id: str, name: str, email: str, picture: str):
+        supabase = get_supabase()
         if not supabase: return
         data = {
             "user_id": user_id,
@@ -233,15 +228,13 @@ class BeruBot:
             return ChatMessageHistory()
             
         try:
-            # Note: langchain-postgres uses psycopg (v3)
-            # We pass a fresh sync_connection for the history object
-            # This is pooled or managed by the library internally if passed as a connection string,
-            # but here we follow the standard sync pattern for the ChatMessageHistory.
-            sync_connection = psycopg.connect(Config.DATABASE_URL)
+            # Senior Fix: Use the connection pool. 
+            # We use a connection string here because PostgresChatMessageHistory handles 
+            # its own connection lifecycle when passed a string, preventing leaks.
             return PostgresChatMessageHistory(
                 "message_store",
                 session_id,
-                sync_connection=sync_connection
+                connection_string=Config.DATABASE_URL
             )
         except Exception as e:
             logger.error(f"Postgres history connection failed: {e}. Falling back to ephemeral storage.")
@@ -614,6 +607,7 @@ async def logout(request: Request):
 @app.post("/api/chat")
 async def chat_endpoint(req: ChatRequest, request: Request, user_id: str = Depends(get_current_user)):
     try:
+        supabase = get_supabase()
         if not supabase:
              raise HTTPException(status_code=503, detail="Shadow Realm connection not established.")
              
@@ -629,6 +623,10 @@ async def chat_endpoint(req: ChatRequest, request: Request, user_id: str = Depen
                 )
             raise HTTPException(status_code=403, detail="Access denied")
 
+        # Eagerly save/verify session ownership to ensure history persistence
+        if not req.no_save:
+            SessionStore.save_session(req.session_id, user_id)
+
         master_interests = SessionStore.get_master_profile(user_id)
         bot = BeruBot()
         response = await bot.get_response(
@@ -640,8 +638,6 @@ async def chat_endpoint(req: ChatRequest, request: Request, user_id: str = Depen
             user_name=request.session.get("user_name", "Shadow Monarch"),
             no_save=req.no_save,
         )
-        if not req.no_save:
-            SessionStore.save_session(req.session_id, user_id)
         return {"response": response}
     except HTTPException:
         raise
@@ -777,15 +773,7 @@ async def list_models():
     return {"models": []}
 
 
-@app.get("/api/config")
-async def get_config():
-    # Only return safe config, never expose sensitive data
-    if not Config.GOOGLE_CLIENT_ID:
-        logger.error("GOOGLE_CLIENT_ID is missing from environment!")
-        return {"error": "Sigil Missing: Google Client ID not found.", "google_client_id": None}
-    return {
-        "google_client_id": Config.GOOGLE_CLIENT_ID
-    }
+# Removed duplicate /api/config endpoint
 
 
 @app.post("/api/transcribe")

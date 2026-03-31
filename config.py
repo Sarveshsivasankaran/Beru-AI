@@ -68,6 +68,10 @@ class Config:
     # Connection string for direct Postgres access (e.g. for LangChain history)
     DATABASE_URL: str = os.getenv("DATABASE_URL", "").strip()
 
+    # ── Database Pool Settings ──────────────────────────────────────────────
+    DB_POOL_MIN: int = int(os.getenv("DB_POOL_MIN", "1"))
+    DB_POOL_MAX: int = int(os.getenv("DB_POOL_MAX", "10"))
+
     # ── Security Headers ─────────────────────────────────────────────────────
     ENABLE_HSTS: bool = (
         os.getenv("ENABLE_HSTS", "false").lower() == "true"
