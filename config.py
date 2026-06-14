@@ -13,9 +13,11 @@ class Config:
     # ── LLM Settings ──────────────────────────────────────────────────────────
     # Set OPENAI_API_KEY to use GPT-4o-mini, otherwise falls back to Ollama
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "").strip()
-    OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "kimi-k2.5:cloud").strip()
-    OLLAMA_API_KEY: str = os.getenv("OLLAMA_API_KEY", "").strip()
-    OLLAMA_HOST: str = os.getenv("OLLAMA_HOST", "https://ollama.com").strip()
+    OPENROUTER_API_KEY: str = os.getenv("OPENROUTER_API_KEY", "").strip()
+    OPENROUTER_DEFAULT_MODEL: str = os.getenv("OPENROUTER_DEFAULT_MODEL", "openrouter/free").strip()
+    OLLAMA_MODEL: str = "kimi-k2.5:cloud"  # kept as fallback default string if ever referenced
+    OLLAMA_HOST: str = "https://ollama.com"
+
     
     # Transcription Settings
     WHISPER_MODEL: str = os.getenv("WHISPER_MODEL", "base").strip()

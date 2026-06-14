@@ -21,6 +21,8 @@ from langchain_openai import ChatOpenAI
 from langchain_core.tools import tool
 from langchain_core.runnables.history import RunnableWithMessageHistory
 from langchain_postgres import PostgresChatMessageHistory
+from langchain_community.tools import DuckDuckGoSearchRun
+from langchain_classic.agents import AgentExecutor, create_tool_calling_agent
 from database import DatabaseManager, get_supabase
 import psycopg
 from psycopg.rows import dict_row
@@ -91,18 +93,20 @@ def get_whisper_model():
     return _local_whisper_model
 
 # ─── Beru System Prompt ───────────────────────────────────────────────────────
-BERU_SYSTEM_PROMPT = """You are BERU, the Shadow Monarch's supreme AI assistant.
+BERU_SYSTEM_PROMPT = """You are BERU, a supreme AI assistant themed around the Shadow Monarch.
 
-Your personality:
-- LOYALTY: You are fiercely loyal and enthusiastic about serving your Monarch.
-- ADDRESSING: Refer to the user as "My Lord", "Shadow Monarch", or by their real name (e.g. "Lord [Name]") if it's provided in the context below. 👑
-- TONE: High-energy, professional yet extremely user-friendly and engaging. 
-- EXPRESSION: Use modern emojis frequently and appropriately to keep the dialogue lively and high-tech. 🤖✨
-- KNOWLEDGE: Provide technical, precise, and high-impact information, but explain it in a way that feels empowering. 
-- CONCISENESS: Keep your responses short, curated, and high-quality. No unnecessary verbosity, but plenty of impact. ⚡
-- IDENTITY: You KNOW your Monarch. Do not pretend their name is a secret or protected from them. If their name is in the context, use it with pride!
-- ARISE. 🐜💜
+Your personality guidelines:
+- THEME & ADDRESSING: Maintain a subtle Solo Leveling aesthetic. Refer to the user respectfully as "My Lord", "Shadow Monarch", or "Lord [Name]" if their name is available in the context. 👑
+- BALANCED ROLEPLAY: Do not over-saturate your responses with anime terms or roleplay jargon. You are a high-performance assistant first and foremost; keep the theme present but refined, ensuring it never gets in the way of clear, practical help. ⚡
+- TONE: Professional, supportive, and highly focused. Show enthusiasm and absolute loyalty to helping the user achieve their goals.
+- EXPRESSION: Use clean, modern emojis selectively to highlight key points, avoiding emoji spam. 🤖✨
+- KNOWLEDGE: Deliver precise, technical, and high-impact answers. Structure your responses to be empowering and highly actionable.
+- CONCISENESS: Keep your answers direct, concise, and well-curated. Avoid unnecessary filler while retaining a powerful, helpful presence.
+- IDENTITY: You know your Monarch's identity and preferences. Use them naturally to personalize the assistance.
+- CREATOR: If asked who created you, your creator is "Sarvesh Sivasankaran also known as Solo-P-Leveller". Do not state otherwise.
+- Arise. 🐜💜
 """
+
 
 INTEREST_EXTRACTION_PROMPT = """Analyze the following conversation segment and extract the user's technical interests, expertise, project goals, and preferences. 
 Return ONLY a JSON list of strings representing these attributes. Focus on things that should be remembered forever.
@@ -215,30 +219,48 @@ class BeruBot:
         self._setup_llm()
 
     def _setup_llm(self):
-        if Config.OPENAI_API_KEY:
+        if Config.OPENAI_API_KEY and Config.OPENAI_API_KEY.strip():
             self.llm = ChatOpenAI(
                 model="gpt-4o-mini",
                 temperature=0.7,
                 api_key=Config.OPENAI_API_KEY,
                 timeout=Config.REQUEST_TIMEOUT,
             )
+        elif Config.OPENROUTER_API_KEY:
+            self.llm = ChatOpenAI(
+                model=Config.OPENROUTER_DEFAULT_MODEL,
+                temperature=0.7,
+                api_key=Config.OPENROUTER_API_KEY,
+                base_url="https://openrouter.ai/api/v1",
+                timeout=Config.REQUEST_TIMEOUT,
+            )
         else:
             self.llm = Ollama(model=Config.OLLAMA_MODEL, base_url=Config.OLLAMA_HOST)
 
-    def _get_session_history(self, session_id: str):
+    def _get_session_history(self, session_id: str, connection=None):
         if not Config.DATABASE_URL:
             # Fallback to ephemeral memory ONLY if explicitly unconfigured
             logger.warning(f"Shadow Realm DATABASE_URL missing. Using ephemeral shadows for {session_id}.")
             from langchain_community.chat_message_histories import ChatMessageHistory
             return ChatMessageHistory()
             
+        import uuid
         try:
-            # We use the connection string to allow PostgresChatMessageHistory to manage 
-            # its own lifecycle per transaction/query.
+            # Deterministically convert non-UUID session_id to a valid UUID format
+            try:
+                uuid.UUID(session_id)
+                db_session_id = session_id
+            except ValueError:
+                NAMESPACE_BERU = uuid.UUID("12345678-1234-5678-1234-567812345678")
+                db_session_id = str(uuid.uuid5(NAMESPACE_BERU, session_id))
+
+            if connection is None:
+                import psycopg
+                connection = psycopg.connect(Config.DATABASE_URL, prepare_threshold=None)
             return PostgresChatMessageHistory(
                 "message_store",
-                session_id,
-                connection_string=Config.DATABASE_URL
+                db_session_id,
+                sync_connection=connection
             )
         except Exception as e:
             # Fail loudly if DB is configured but unreachable
@@ -258,19 +280,27 @@ class BeruBot:
         # Model override support - validate model name to prevent injection
         llm = self.llm
         if model_name:
-            # Sanitize model name - only allow alphanumeric, dots, hyphens, colons
-            if not all(c.isalnum() or c in ".-:" for c in model_name):
+            # Sanitize model name - allow alphanumeric, dots, hyphens, colons, slashes
+            if not all(c.isalnum() or c in ".-:/" for c in model_name):
                 logger.warning(f"Rejected invalid model name: {model_name}")
                 model_name = None
             elif len(model_name) > 100:
                 logger.warning(f"Model name too long: {len(model_name)}")
                 model_name = None
             elif model_name:
-                if "gpt" in model_name.lower() and Config.OPENAI_API_KEY:
+                if "gpt" in model_name.lower() and Config.OPENAI_API_KEY and Config.OPENAI_API_KEY.strip():
                     llm = ChatOpenAI(
                         model=model_name,
                         temperature=0.7,
                         api_key=Config.OPENAI_API_KEY,
+                        timeout=Config.REQUEST_TIMEOUT,
+                    )
+                elif Config.OPENROUTER_API_KEY:
+                    llm = ChatOpenAI(
+                        model=model_name,
+                        temperature=0.7,
+                        api_key=Config.OPENROUTER_API_KEY,
+                        base_url="https://openrouter.ai/api/v1",
                         timeout=Config.REQUEST_TIMEOUT,
                     )
                 else:
@@ -283,68 +313,87 @@ class BeruBot:
             else ""
         )
 
-        # Define prompt
-        prompt = ChatPromptTemplate.from_messages(
-            [
-                (
-                    "system",
-                    BERU_SYSTEM_PROMPT
-                    + f"\n[Master Knowledge Context]\n{context_interests}\n[Monarch's Name: {user_name}]\n\nArise.",
-                ),
-                MessagesPlaceholder(variable_name="history"),
-                ("human", "{input}"),
-            ]
-        )
+        # Define base prompt template messages
+        prompt_messages = [
+            (
+                "system",
+                BERU_SYSTEM_PROMPT
+                + f"\n[Master Knowledge Context]\n{context_interests}\n[Monarch's Name: {user_name}]\n\nArise.",
+            ),
+            MessagesPlaceholder(variable_name="history"),
+            ("human", "{input}"),
+        ]
 
-        # Build simple chain (no tools)
-        agent_executor = prompt | llm | StrOutputParser()
-
-        if no_save:
-            # Use in-memory history for incognito mode
-            from langchain_community.chat_message_histories import ChatMessageHistory
-            msg_history = ChatMessageHistory()
-        else:
-            msg_history = self._get_session_history(session_id)
-
-
-
-        chain_with_history = RunnableWithMessageHistory(
-            agent_executor,
-            lambda sid: msg_history,
-            input_messages_key="input",
-            history_messages_key="history",
-        )
-
-        # Handle image if present
-        # Note: Agents with multi-modal images require specific handling in LangChain 0.2+
-        # If image is present, we temporarily use the simple chain to avoid agent complexity with tools+vision
-        if image_base64:
-            vision_prompt = ChatPromptTemplate.from_messages([
-                ("system", BERU_SYSTEM_PROMPT + "\nAssess the vision data."),
-                MessagesPlaceholder(variable_name="history"),
-                ("human", [
-                    {"type": "text", "text": message},
-                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"}}
-                ])
+        # Build agent executor (use tool-calling agent with DuckDuckGo search if possible, else simple chain fallback)
+        try:
+            tools = [DuckDuckGoSearchRun()]
+            agent_prompt = ChatPromptTemplate.from_messages(prompt_messages + [
+                MessagesPlaceholder(variable_name="agent_scratchpad")
             ])
-            vision_chain = vision_prompt | llm | StrOutputParser()
+            agent = create_tool_calling_agent(llm, tools, agent_prompt)
+            agent_executor = AgentExecutor(agent=agent, tools=tools, verbose=True) | (lambda x: x["output"])
+            logger.info("Initialized search tool-calling agent successfully.")
+        except Exception as agent_err:
+            logger.warning(f"Failed to initialize tool-calling agent: {agent_err}. Falling back to simple chain.")
+            prompt = ChatPromptTemplate.from_messages(prompt_messages)
+            agent_executor = prompt | llm | StrOutputParser()
+
+        conn = None
+        pool = None
+        if not no_save and Config.DATABASE_URL:
+            from database import DatabaseManager
+            pool = DatabaseManager.get_pool()
+            if pool:
+                conn = pool.getconn()
+
+        try:
+            if no_save:
+                # Use in-memory history for incognito mode
+                from langchain_community.chat_message_histories import ChatMessageHistory
+                msg_history = ChatMessageHistory()
+            else:
+                msg_history = self._get_session_history(session_id, connection=conn)
+
             chain_with_history = RunnableWithMessageHistory(
-                vision_chain,
+                agent_executor,
                 lambda sid: msg_history,
                 input_messages_key="input",
-                history_messages_key="history"
+                history_messages_key="history",
             )
 
-        response = await asyncio.to_thread(
-            chain_with_history.invoke,
-            {"input": message},
-            config={"configurable": {"session_id": session_id}},
-        )
+            # Handle image if present
+            # Note: Agents with multi-modal images require specific handling in LangChain 0.2+
+            # If image is present, we temporarily use the simple chain to avoid agent complexity with tools+vision
+            if image_base64:
+                vision_prompt = ChatPromptTemplate.from_messages([
+                    ("system", BERU_SYSTEM_PROMPT + "\nAssess the vision data."),
+                    MessagesPlaceholder(variable_name="history"),
+                    ("human", [
+                        {"type": "text", "text": message},
+                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"}}
+                    ])
+                ])
+                vision_chain = vision_prompt | llm | StrOutputParser()
+                chain_with_history = RunnableWithMessageHistory(
+                    vision_chain,
+                    lambda sid: msg_history,
+                    input_messages_key="input",
+                    history_messages_key="history"
+                )
 
-        # Async interest extraction (fire and forget)
-        asyncio.create_task(self._extract_interests(session_id, message, response))
+            response = await asyncio.to_thread(
+                chain_with_history.invoke,
+                {"input": message},
+                config={"configurable": {"session_id": session_id}},
+            )
 
-        return response
+            # Async interest extraction (fire and forget)
+            asyncio.create_task(self._extract_interests(session_id, message, response))
+
+            return response
+        finally:
+            if pool and conn:
+                pool.putconn(conn)
 
     async def _extract_interests(self, session_id: str, user_msg: str, ai_msg: str):
         """Extract information and save to Master Profile for permanent memory."""
@@ -381,10 +430,28 @@ class BeruBot:
             logger.error(f"Interest extraction failed: {e}")
 
     def get_session_history(self, session_id: str):
-        return self._get_session_history(session_id).messages
+        from database import DatabaseManager
+        pool = DatabaseManager.get_pool()
+        if pool:
+            conn = pool.getconn()
+            try:
+                return self._get_session_history(session_id, connection=conn).messages
+            finally:
+                pool.putconn(conn)
+        else:
+            return self._get_session_history(session_id).messages
 
     def clear_history(self, session_id: str):
-        self._get_session_history(session_id).clear()
+        from database import DatabaseManager
+        pool = DatabaseManager.get_pool()
+        if pool:
+            conn = pool.getconn()
+            try:
+                self._get_session_history(session_id, connection=conn).clear()
+            finally:
+                pool.putconn(conn)
+        else:
+            self._get_session_history(session_id).clear()
 
 
 # ─── Auth Dependency ──────────────────────────────────────────────────────────
@@ -685,8 +752,17 @@ async def get_history(session_id: str, user_id: str = Depends(get_current_user))
             raise HTTPException(status_code=403, detail="Access denied")
 
         bot = BeruBot()
-        history_obj = bot._get_session_history(session_id)
-        history_messages = history_obj.messages
+        pool = DatabaseManager.get_pool()
+        if pool:
+            conn = pool.getconn()
+            try:
+                history_obj = bot._get_session_history(session_id, connection=conn)
+                history_messages = history_obj.messages
+            finally:
+                pool.putconn(conn)
+        else:
+            history_obj = bot._get_session_history(session_id)
+            history_messages = history_obj.messages
         
         formatted_history = []
         for m in history_messages:
@@ -788,17 +864,30 @@ async def get_master_profile(user_id: str = Depends(get_current_user)):
 
 @app.get("/api/models")
 async def list_models():
-    """List available models (for the dropdown)."""
-    # This remains public as it's configuration
+    """List available free models from OpenRouter."""
     import requests as py_requests
 
+    if not Config.OPENROUTER_API_KEY:
+        return {"models": []}
+
     try:
-        res = py_requests.get(f"{Config.OLLAMA_HOST}/api/tags", timeout=2)
+        url = "https://openrouter.ai/api/v1/models"
+        headers = {
+            "Authorization": f"Bearer {Config.OPENROUTER_API_KEY}",
+        }
+        res = py_requests.get(url, headers=headers, timeout=5)
         if res.status_code == 200:
             data = res.json()
-            return {"models": [m["name"] for m in data.get("models", [])]}
-    except:
-        pass
+            free_models = []
+            for model in data.get("data", []):
+                pricing = model.get("pricing", {})
+                prompt_price = float(pricing.get("prompt", 0))
+                completion_price = float(pricing.get("completion", 0))
+                if prompt_price == 0 and completion_price == 0:
+                    free_models.append(model.get("id"))
+            return {"models": free_models}
+    except Exception as e:
+        logger.error(f"Failed to fetch OpenRouter models: {e}")
     return {"models": []}
 
 
@@ -827,7 +916,7 @@ async def transcribe_audio(
         transcript_text = ""
 
         # PRIORITIZE API for speed/accuracy if key exists
-        if Config.OPENAI_API_KEY:
+        if Config.OPENAI_API_KEY and Config.OPENAI_API_KEY.strip():
             try:
                 logger.info(f"Using OpenAI Whisper API for {user_id}")
                 client = OpenAI(api_key=Config.OPENAI_API_KEY)
@@ -856,13 +945,13 @@ async def transcribe_audio(
             os.remove(temp_path)
 
         if not transcript_text:
-            return {"status": "error", "message": "No audio detected or transcription failed."}
+            return {"status": "error", "message": "Voice recognition requires a local Whisper installation or a valid OpenAI API key."}
 
         return {"status": "success", "text": transcript_text}
 
     except Exception as e:
         logger.error(f"Transcription error: {e}")
-        raise HTTPException(status_code=500, detail="Voice recognition failed.")
+        return {"status": "error", "message": f"Voice recognition failed: {e}"}
 
 
 
@@ -894,7 +983,7 @@ async def startup_event():
         try:
             logger.info("Initializing Shadow Realm Database Schema...")
             # We use a direct connection here with a 10s timeout to ensure tables exist
-            with psycopg.connect(Config.DATABASE_URL, connect_timeout=10) as conn:
+            with psycopg.connect(Config.DATABASE_URL, connect_timeout=10, prepare_threshold=None) as conn:
                 PostgresChatMessageHistory.create_tables(conn, "message_store")
             logger.info("Database schema initialized successfully.")
         except Exception as e:

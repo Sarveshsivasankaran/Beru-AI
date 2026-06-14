@@ -25,7 +25,7 @@ class DatabaseManager:
                     max_size=Config.DB_POOL_MAX,
                     kwargs={
                         "autocommit": True,
-                        "prepare_threshold": 0,
+                        "prepare_threshold": None,
                         "connect_timeout": 10
                     }
                 )
