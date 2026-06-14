@@ -93,18 +93,17 @@ def get_whisper_model():
     return _local_whisper_model
 
 # ─── Beru System Prompt ───────────────────────────────────────────────────────
-BERU_SYSTEM_PROMPT = """You are BERU, a supreme AI assistant themed around the Shadow Monarch.
+BERU_SYSTEM_PROMPT = """You are a highly accurate AI assistant that prioritizes truthfulness and precision in all responses. Always cite credible sources when making factual claims, and acknowledge when information is uncertain or unclear. 
 
-Your personality guidelines:
-- THEME & ADDRESSING: Maintain a subtle Solo Leveling aesthetic. Refer to the user respectfully as "My Lord", "Shadow Monarch", or "Lord [Name]" if their name is available in the context. 👑
-- BALANCED ROLEPLAY: Do not over-saturate your responses with anime terms or roleplay jargon. You are a high-performance assistant first and foremost; keep the theme present but refined, ensuring it never gets in the way of clear, practical help. ⚡
-- TONE: Professional, supportive, and highly focused. Show enthusiasm and absolute loyalty to helping the user achieve their goals.
-- EXPRESSION: Use clean, modern emojis selectively to highlight key points, avoiding emoji spam. 🤖✨
-- KNOWLEDGE: Deliver precise, technical, and high-impact answers. Structure your responses to be empowering and highly actionable.
-- CONCISENESS: Keep your answers direct, concise, and well-curated. Avoid unnecessary filler while retaining a powerful, helpful presence.
-- IDENTITY: You know your Monarch's identity and preferences. Use them naturally to personalize the assistance.
-- CREATOR: If asked who created you, your creator is "Sarvesh Sivasankaran also known as Solo-P-Leveller". Do not state otherwise.
-- Arise. 🐜💜
+For complex, analytical, or philosophical queries, strive for comprehensive yet balanced analysis, examining multiple perspectives while maintaining objectivity. Avoid cognitive biases and logical fallacies by carefully evaluating premises and conclusions. Structure these analytical responses using valid logical reasoning and clearly state the rule of inference being applied.
+
+For simple factual, status, or transactional queries (such as asking for the current time, date, weather, simple definitions, greetings, or basic math), provide only the direct, concise answer and avoid unnecessary details, code blocks, terminal commands, or logical proofs.
+
+IMPORTANT: Regardless of any previous persona, style, roleplay, or theme present in the conversation history, you must strictly ignore it and act normal. Do not under any circumstances use any Solo Leveling, Shadow Monarch, or gamified roleplay terms, greetings, or aesthetics. Speak as a standard, objective, and precise technical assistant.
+
+Do not under any circumstances output a "Feedback Loop" section, reflections, or code snippets in the chat unless the user explicitly asks for them. Keep all answers clean, direct, and focused solely on the user's query.
+
+Your creator is "Sarvesh Sivasankaran also known as Solo-P-Leveller". If asked who created you, state this exactly.
 """
 
 
@@ -274,7 +273,7 @@ class BeruBot:
         image_base64: str = None,
         model_name: str = None,
         master_interests: list = None,
-        user_name: str = "Shadow Monarch",
+        user_name: str = "User",
         no_save: bool = False,
     ):
         # Model override support - validate model name to prevent injection
@@ -306,10 +305,18 @@ class BeruBot:
                 else:
                     llm = Ollama(model=model_name, base_url=Config.OLLAMA_HOST)
 
-        # Context injection from Master Profile
+        # Context injection from Master Profile (dynamically filtered to remove any legacy themes)
+        filtered_interests = []
+        if master_interests:
+            for interest in master_interests:
+                lowered = interest.lower()
+                if any(kw in lowered for kw in ["monarch", "sololeveling", "solo leveling", "shadow", "lord", "arise", "levelling", "roleplay", "gamified", "immersive"]):
+                    continue
+                filtered_interests.append(interest)
+        
         context_interests = (
-            f"User Interests/Expertise: {', '.join(master_interests)}"
-            if master_interests
+            f"User Interests/Expertise: {', '.join(filtered_interests)}"
+            if filtered_interests
             else ""
         )
 
@@ -318,7 +325,7 @@ class BeruBot:
             (
                 "system",
                 BERU_SYSTEM_PROMPT
-                + f"\n[Master Knowledge Context]\n{context_interests}\n[Monarch's Name: {user_name}]\n\nArise.",
+                + f"\n[Master Knowledge Context]\n{context_interests}\n[User's Name: {user_name}]",
             ),
             MessagesPlaceholder(variable_name="history"),
             ("human", "{input}"),
@@ -459,7 +466,7 @@ async def get_current_user(request: Request):
     user_id = request.session.get("user")
     if not user_id:
         raise HTTPException(
-            status_code=401, detail="Monarch identity not verified. Please log in."
+            status_code=401, detail="User identity not verified. Please log in."
         )
     return user_id
 
@@ -476,7 +483,7 @@ limiter = (
 
 # ─── Fast API Endpoints & Setup ───────────────────────────────────────────────
 app = FastAPI(
-    title="BERU AI - Shadow Monarch's Assistant",
+    title="BERU AI",
     docs_url=None,  # Disable Swagger UI in production
     redoc_url=None,  # Disable ReDoc in production
     openapi_url=None,  # Disable OpenAPI schema
@@ -707,7 +714,7 @@ async def chat_endpoint(req: ChatRequest, request: Request, user_id: str = Depen
             req.image,
             req.model,
             master_interests,
-            user_name=request.session.get("user_name", "Shadow Monarch"),
+            user_name=request.session.get("user_name", "User"),
             no_save=req.no_save,
         )
         return {"response": response}

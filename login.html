@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MONARCH ASCENSION — BERU</title>
+  <title>BERU — Secure Sign-In</title>
   <link rel="icon" href="images/Beru.jpg" type="image/jpg">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700;900&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -114,8 +114,8 @@
 
   <div class="auth-card">
     <img src="images/Beru.jpg" class="auth-logo">
-    <div class="auth-title">MONARCH ASCENSION</div>
-    <p class="auth-desc">Identify yourself, My Lord. The Shadow realm requires a monarch's signature to persist your mission records across time.</p>
+    <div class="auth-title">SECURE SIGN-IN</div>
+    <p class="auth-desc">Identify yourself to proceed. Authenticate with your Google account to access your session logs.</p>
     <div id="googleBtnContainer"></div>
   </div>
 
@@ -131,7 +131,7 @@
         if (data.status === 'success') {
           window.location.href = '/';
         } else {
-          alert("Sigil verification failed: " + data.detail);
+          alert("Verification failed: " + data.detail);
         }
       })
       .catch(err => console.error("Identity verification failure", err));
@@ -146,8 +146,8 @@
 
         if (!clientId || clientId.includes("your-google-client-id")) {
           btnContainer.innerHTML = `<div style="color: #ef4444; font-size: 14px; border: 1px dashed #ef4444; padding: 12px; border-radius: 12px; background: rgba(239,68,68,0.1);">
-            <p><strong>Sigil Missing:</strong> Google Client ID not found.</p>
-            <p style="font-size: 12px; margin-top: 4px;">Update your <code>.env</code> file to enable Ascension.</p>
+            <p><strong>Configuration Missing:</strong> Google Client ID not found.</p>
+            <p style="font-size: 12px; margin-top: 4px;">Update your <code>.env</code> file to enable authentication.</p>
           </div>`;
           return;
         }
@@ -172,7 +172,7 @@
 
       } catch (err) {
         console.error("Failed to load configuration", err);
-        btnContainer.innerHTML = `<p style="color: #ef4444; font-size: 13px;">Shadow realm connection error. Check console.</p>`;
+        btnContainer.innerHTML = `<p style="color: #ef4444; font-size: 13px;">Connection error. Check console.</p>`;
       }
     };
   </script>

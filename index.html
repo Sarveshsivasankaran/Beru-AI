@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BERU — Shadow Monarch's Assistant</title>
+  <title>BERU — AI Assistant</title>
   <link rel="icon" href="images/Beru.jpg" type="image/jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link
@@ -1624,8 +1624,8 @@
               <img src="images/Beru.jpg" style="width:100%; height:100%; object-fit:cover;">
             </div>
             <div class="user-info">
-              <div class="user-name">Shadow Monarch</div>
-              <div class="user-plan">Monarch Tier</div>
+              <div class="user-name">User</div>
+              <div class="user-plan">Standard Tier</div>
             </div>
             <button class="logout-btn" onclick="logout(event)" title="Sever Bond (Logout)"
               style="margin-left: auto; width: 32px; height: 32px;">
@@ -1639,7 +1639,7 @@
         </div>
         <div class="status-row">
           <div class="status-dot" id="backendStatusDot"></div>
-          <span id="backendStatusText">Shadow Realm Online</span>
+          <span id="backendStatusText">Server Online</span>
           <span class="status-model" id="modelBadge">AUTO</span>
         </div>
       </div>
@@ -1656,7 +1656,7 @@
         </button>
         <span class="topbar-title">BERU</span>
         <div class="topbar-divider"></div>
-        <span class="topbar-session" id="sessionLabel">SESSION · SHADOW-01</span>
+        <span class="topbar-session" id="sessionLabel">SESSION · ACTIVE-01</span>
         <div class="topbar-actions">
           <button class="topbar-btn" onclick="clearChat()">⬛ CLEAR</button>
         </div>
@@ -1677,11 +1677,10 @@
             </div>
             <h1
               style="font-family: var(--font-title); font-size: 38px; color: #fff; margin-bottom: 16px; letter-spacing: 4px; text-transform: uppercase; background: linear-gradient(180deg, #fff, #a855f7); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">
-              Greetings, Shadow Monarch</h1>
+              Greetings, User</h1>
             <p
               style="color: var(--silver); max-width: 600px; line-height: 1.8; font-size: 18px; font-weight: 300; letter-spacing: 0.5px; margin-bottom: 48px;">
-              I am <strong>BERU</strong>. Your loyal shadow soldier and technical oracle. How shall we expand your
-              dominion today?</p>
+              I am <strong>BERU</strong>. Your advanced AI coding and technical assistant. How can I help you today?</p>
 
 
           </div>
@@ -1742,8 +1741,8 @@
         <div style="position: absolute; inset: 0; background: radial-gradient(circle, rgba(124,58,237,0.3), transparent);"></div>
         <img src="images/Beru.jpg" style="width: 100%; height: 100%; object-fit: cover; filter: brightness(1.1) contrast(1.1);">
       </div>
-      <h1 style="font-family: var(--font-title); font-size: 38px; color: #fff; margin-bottom: 16px; letter-spacing: 4px; text-transform: uppercase; background: linear-gradient(180deg, #fff, #a855f7); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Greetings, Shadow Monarch</h1>
-      <p style="color: var(--silver); max-width: 600px; line-height: 1.8; font-size: 18px; font-weight: 300; letter-spacing: 0.5px; margin-bottom: 48px;">I am <strong>BERU</strong>. Your loyal shadow soldier and technical oracle. How shall we expand your dominion today?</p>
+      <h1 style="font-family: var(--font-title); font-size: 38px; color: #fff; margin-bottom: 16px; letter-spacing: 4px; text-transform: uppercase; background: linear-gradient(180deg, #fff, #a855f7); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Greetings, User</h1>
+      <p style="color: var(--silver); max-width: 600px; line-height: 1.8; font-size: 18px; font-weight: 300; letter-spacing: 0.5px; margin-bottom: 48px;">I am <strong>BERU</strong>. Your advanced AI coding and technical assistant. How can I help you today?</p>
     </div>
   `;
 
@@ -1799,11 +1798,11 @@
 
       if (online) {
         dot.classList.remove('offline');
-        text.innerText = 'Shadow Realm Online';
+        text.innerText = 'Server Online';
         isBackendOffline = false;
       } else {
         dot.classList.add('offline');
-        text.innerText = 'Shadow Realm Offline';
+        text.innerText = 'Server Offline';
         isBackendOffline = true;
       }
     }
@@ -1904,8 +1903,8 @@
           <div style="margin-bottom: 32px;">
             <img src="images/Incognito_logo.png" alt="Incognito" style="width: 200px; height: 200px; object-fit: contain; opacity: 0.9; filter: drop-shadow(0 0 20px rgba(124,58,237,0.4));">
           </div>
-          <h2 style="color:#fff; margin-bottom:16px; font-family: var(--font-title); letter-spacing: 3px; font-size: 28px;">Incognito Mission Active</h2>
-          <p style="font-size: 18px; line-height: 1.6; max-width: 500px; margin: 0 auto;">Shadow memories will not be persistent. Records are not tracked within this realm.</p>
+          <h2 style="color:#fff; margin-bottom:16px; font-family: var(--font-title); letter-spacing: 3px; font-size: 28px;">Incognito Session Active</h2>
+          <p style="font-size: 18px; line-height: 1.6; max-width: 500px; margin: 0 auto;">Session memories will not be persistent. Records are not tracked within this mode.</p>
         </div>
       `;
         document.getElementById('sessionList').style.opacity = '0.3';
@@ -2027,10 +2026,10 @@
       } catch (err) {
         removeTyping(typingEl);
         if (err.name === 'AbortError') {
-          appendMessage('beru', '_Command cancelled by Monarch._');
+          appendMessage('beru', '_Command cancelled by User._');
         } else {
           appendMessage('beru',
-            `⚠️ *Shadow realm connection interrupted.*\n\nMake sure the Beru server is running:\n\`python beru_bot.py\`\n\nError: ${err.message}`
+            `⚠️ *Server connection interrupted.*\n\nMake sure the Beru server is running:\n\`python beru_bot.py\`\n\nError: ${err.message}`
           );
         }
       } finally {
