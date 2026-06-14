@@ -1,4 +1,4 @@
-# 🌒 Beru AI — Render Blueprint Configuration (Dual Services)
+# 🌒 Beru AI — Render Blueprint Configuration (Web Service)
 # Documentation: https://render.com/docs/blueprints
 
 services:
@@ -39,41 +39,3 @@ services:
         sync: false
       - key: ALLOWED_ORIGINS
         value: https://beru-ai-web.onrender.com,http://localhost:8000
-
-  # ─── Service 2: Beru Telegram Bot (Standalone) ─────────────────────────────
-  - type: web
-    name: beru-ai-bot
-    runtime: python
-    buildCommand: pip install -r telegram_bot/requirements.txt
-    startCommand: uvicorn telegram_bot.app:app --host 0.0.0.0 --port $PORT
-    envVars:
-      - key: PORT
-        value: 8001
-      - key: TG_BOT_PORT
-        value: 8001
-      - key: TG_BOT_HOST
-        value: 0.0.0.0
-      - key: PYTHON_VERSION
-        value: 3.11.0
-      
-      # LLM Settings
-      - key: OPENAI_API_KEY
-        sync: false
-      - key: OLLAMA_MODEL
-        value: kimi-k2.5:cloud
-      - key: OLLAMA_HOST
-        value: https://ollama.com
-
-      # Telegram Bot Settings
-      - key: TELEGRAM_BOT_TOKEN
-        sync: false
-      - key: TELEGRAM_WEBHOOK_URL
-        value: https://beru-ai-bot.onrender.com/api/telegram/webhook
-
-      # Supabase & Database
-      - key: SUPABASE_URL
-        value: https://mjsenfwkxteknuumoyrt.supabase.co
-      - key: SUPABASE_SERVICE_KEY
-        sync: false
-      - key: DATABASE_URL
-        sync: false

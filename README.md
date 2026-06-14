@@ -12,7 +12,6 @@ Beru has evolved from a simple bot into a production-grade shadow entity:
 - **Frontend**: Glassmorphic SPA (HTML/Tailwind/Vanilla JS) — Beautiful and responsive across all dimensions (mobile & desktop).
 - **Hosting**: Render (Persistent Web Service) — Reliable and always awake.
 - **Intelligence**: Ollama (Kimi K2.5) or OpenAI (GPT-4o-mini).
-- **Standalone Bot**: See the [Telegram Bot project](file:///h:/Program%20files/Beru-AI/telegram_bot/README.md) for independent mobile deployment.
 
 ---
 
@@ -31,15 +30,12 @@ This repository is optimized for **Render Blueprints**:
 2. Render will detect the `render.yaml` file.
 3. Add the following **Environment Variables** in the Render Dashboard:
    - `OPENAI_API_KEY`: Your OpenAI key (optional).
-   - `TELEGRAM_BOT_TOKEN`: From @BotFather.
    - `SUPABASE_URL` & `SUPABASE_SERVICE_KEY`: From Supabase API settings.
    - `DATABASE_URL`: Your Postgres connection URI.
    - `SECRET_KEY`: A long random string for session security.
 
-### 3. Telegram Bot (Standalone)
-The Telegram bot is now a **completely separate project** located in the `telegram_bot/` folder. This allows you to deploy it independently (e.g., to Vercel or a second Render service).
-
-Refere to [telegram_bot/README.md](file:///h:/Program%20files/Beru-AI/telegram_bot/README.md) for independent setup.
+### 3. Standalone Telegram Bot
+The Telegram bot is now a **completely separate service** and is hosted in a standalone repository. This allows independent scaling, deployment (e.g., to Vercel or a second Render service), and isolated maintenance.
 
 ---
 
@@ -52,6 +48,6 @@ Refere to [telegram_bot/README.md](file:///h:/Program%20files/Beru-AI/telegram_b
 ---
 
 ## 📜 Legal & Security
-See [SECURITY.md](file:///h:/Program%20files/Beru-AI/SECURITY.md) for details on protection from the dark arts.
+See [SECURITY.md](SECURITY.md) for details on protection from the dark arts.
 
 **Missions are absolute. ARISE.** 🎭✨
