@@ -4,10 +4,11 @@
 services:
   # ─── Service 1: Beru Web Application ────────────────────────────────────────
   - type: web
-    name: beru-ai-web
+    name: beru-ai
     runtime: python
     buildCommand: pip install -r requirements.txt
     startCommand: gunicorn -k uvicorn.workers.UvicornWorker beru_bot:app --bind 0.0.0.0:$PORT
+    healthCheckPath: /api/health
     envVars:
       - key: PORT
         value: 8000
@@ -15,10 +16,14 @@ services:
         value: 0.0.0.0
       - key: PYTHON_VERSION
         value: 3.11.0
-      
+
       # LLM Settings
       - key: OPENAI_API_KEY
         sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: OPENROUTER_DEFAULT_MODEL
+        value: openrouter/free
       - key: OLLAMA_MODEL
         value: kimi-k2.5:cloud
       - key: OLLAMA_HOST
@@ -26,7 +31,7 @@ services:
 
       # Supabase & Database
       - key: SUPABASE_URL
-        value: https://mjsenfwkxteknuumoyrt.supabase.co
+        sync: false
       - key: SUPABASE_SERVICE_KEY
         sync: false
       - key: DATABASE_URL
@@ -37,5 +42,11 @@ services:
         value: 366637822249-0l0il1gcpsa99jr24p962bgoekppam96.apps.googleusercontent.com
       - key: SECRET_KEY
         sync: false
+      - key: SESSION_SECURE
+        value: "true"
+      - key: ENABLE_HSTS
+        value: "true"
+      - key: SESSION_SAMESITE
+        value: lax
       - key: ALLOWED_ORIGINS
-        value: https://beru-ai-web.onrender.com,http://localhost:8000
+        value: https://beru-ai.onrender.com,https://beru-ai-web.onrender.com,http://localhost:8000,http://127.0.0.1:8000

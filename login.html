@@ -4,8 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>BERU — Secure Sign-In</title>
-  <link rel="icon" href="images/Beru.jpg" type="image/jpg">
+  <link rel="icon" href="/images/Beru.jpg" type="image/jpeg">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700;900&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
@@ -13,8 +14,10 @@
       --chamber: #0a0a1a;
       --void: #020205;
       --purple-glow: #7c3aed;
+      --purple-bright: #a855f7;
       --text-main: #e2e8f0;
       --text-dim: #94a3b8;
+      --danger: #f87171;
       --font-title: 'Cinzel Decorative', serif;
       --font-body: 'Inter', sans-serif;
     }
@@ -25,42 +28,48 @@
       background: var(--bg-deep);
       font-family: var(--font-body);
       color: var(--text-main);
-      height: 100vh;
+      min-height: 100vh;
+      min-height: 100dvh;
       display: flex;
       align-items: center;
       justify-content: center;
-      overflow: hidden;
+      padding: 20px;
+      overflow-x: hidden;
     }
 
     .auth-card {
-      background: var(--chamber);
-      border: 1px solid rgba(124,58,237,0.3);
-      padding: 64px 48px;
-      border-radius: 32px;
-      box-shadow: 0 0 60px rgba(124,58,237,0.15), inset 0 1px 0 rgba(168,85,247,0.1);
-      max-width: 480px;
-      width: 90%;
+      background: linear-gradient(180deg, rgba(16, 16, 36, 0.96) 0%, rgba(10, 10, 26, 0.98) 100%);
+      border: 1px solid rgba(124, 58, 237, 0.35);
+      padding: 52px 42px;
+      border-radius: 28px;
+      box-shadow: 0 0 60px rgba(124, 58, 237, 0.16), inset 0 1px 0 rgba(168, 85, 247, 0.12);
+      max-width: 460px;
+      width: 100%;
       text-align: center;
-      animation: appear 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+      animation: appear 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+      position: relative;
+      z-index: 1;
     }
 
     @keyframes appear {
-      from { opacity: 0; transform: translateY(20px) scale(0.95); }
+      from { opacity: 0; transform: translateY(16px) scale(0.97); }
       to { opacity: 1; transform: translateY(0) scale(1); }
     }
 
     .auth-logo {
-      width: 100px; height: 100px;
+      width: 92px;
+      height: 92px;
       border-radius: 50%;
-      margin: 0 auto 32px;
+      margin: 0 auto 28px;
       border: 2px solid var(--purple-glow);
-      box-shadow: 0 0 30px rgba(124,58,237,0.4);
+      box-shadow: 0 0 28px rgba(124, 58, 237, 0.45);
       object-fit: cover;
+      display: block;
     }
 
     .auth-title {
       font-family: var(--font-title);
-      font-size: 32px;
+      font-size: 28px;
       font-weight: 700;
       color: #fff;
       margin-bottom: 12px;
@@ -69,41 +78,120 @@
 
     .auth-desc {
       color: var(--text-dim);
-      font-size: 15px;
+      font-size: 14.5px;
       line-height: 1.6;
-      margin-bottom: 40px;
+      margin-bottom: 32px;
     }
 
     #googleBtnContainer {
       display: flex;
+      flex-direction: column;
+      align-items: center;
       justify-content: center;
+      min-height: 52px;
+      gap: 12px;
+    }
+
+    .auth-loading {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text-dim);
+      font-size: 13.5px;
+      padding: 12px 18px;
+      border-radius: 999px;
+      background: rgba(124, 58, 237, 0.08);
+      border: 1px solid rgba(124, 58, 237, 0.25);
+    }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(168, 85, 247, 0.25);
+      border-top-color: var(--purple-bright);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .auth-alert {
+      width: 100%;
+      color: #fecaca;
+      font-size: 13.5px;
+      line-height: 1.5;
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: rgba(239, 68, 68, 0.12);
+      text-align: left;
+    }
+
+    .auth-alert strong {
+      display: block;
+      color: #fca5a5;
+      margin-bottom: 4px;
+    }
+
+    .retry-btn {
+      margin-top: 12px;
+      padding: 9px 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(168, 85, 247, 0.5);
+      background: rgba(124, 58, 237, 0.2);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s, border-color 0.2s;
+    }
+
+    .retry-btn:hover {
+      background: rgba(124, 58, 237, 0.35);
+      border-color: var(--purple-bright);
+    }
+
+    .retry-btn:focus-visible {
+      outline: 2px solid var(--purple-bright);
+      outline-offset: 2px;
+    }
+
+    .auth-status-note {
+      margin-top: 22px;
+      font-size: 12px;
+      color: #64748b;
+      min-height: 18px;
     }
 
     .rune-field {
-      position: absolute;
+      position: fixed;
       inset: 0;
-      background-image: radial-gradient(circle at 50% 50%, rgba(124,58,237,0.05) 0%, transparent 70%);
+      background-image:
+        radial-gradient(circle at 30% 25%, rgba(124, 58, 237, 0.12) 0%, transparent 55%),
+        radial-gradient(circle at 75% 75%, rgba(59, 130, 246, 0.08) 0%, transparent 55%);
       pointer-events: none;
-      z-index: -1;
+      z-index: 0;
     }
 
     @media (max-width: 480px) {
       .auth-card {
-        padding: 40px 24px;
-        border-radius: 20px;
+        padding: 36px 22px;
+        border-radius: 22px;
       }
       .auth-title {
-        font-size: 24px;
+        font-size: 22px;
         letter-spacing: 2px;
       }
       .auth-desc {
-        font-size: 14px;
-        margin-bottom: 32px;
+        font-size: 13.5px;
+        margin-bottom: 24px;
       }
       .auth-logo {
-        width: 80px;
-        height: 80px;
-        margin-bottom: 24px;
+        width: 76px;
+        height: 76px;
+        margin-bottom: 20px;
       }
     }
   </style>
@@ -112,69 +200,133 @@
 
   <div class="rune-field"></div>
 
-  <div class="auth-card">
-    <img src="images/Beru.jpg" class="auth-logo">
-    <div class="auth-title">SECURE SIGN-IN</div>
-    <p class="auth-desc">Identify yourself to proceed. Authenticate with your Google account to access your session logs.</p>
-    <div id="googleBtnContainer"></div>
-  </div>
+  <main class="auth-card" aria-labelledby="authTitle">
+    <img src="/images/Beru.jpg" alt="Beru AI Emblem" class="auth-logo">
+    <h1 class="auth-title" id="authTitle">BERU AI</h1>
+    <p class="auth-desc">Sign in with your Google account to access your saved conversations, personalized context, and AI workspace.</p>
+    <div id="googleBtnContainer" aria-live="polite">
+      <div class="auth-loading">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Preparing Google Sign-In...</span>
+      </div>
+    </div>
+    <p class="auth-status-note" id="authStatusNote"></p>
+  </main>
 
   <script>
-    function handleCredentialResponse(response) {
-      fetch('/api/auth/google', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id_token: response.credential })
-      })
-      .then(res => res.json())
-      .then(data => {
-        if (data.status === 'success') {
-          window.location.href = '/';
-        } else {
-          alert("Verification failed: " + data.detail);
-        }
-      })
-      .catch(err => console.error("Identity verification failure", err));
+    const btnContainer = document.getElementById('googleBtnContainer');
+    const statusNote = document.getElementById('authStatusNote');
+
+    function setLoading(text) {
+      btnContainer.innerHTML = `
+        <div class="auth-loading">
+          <span class="spinner" aria-hidden="true"></span>
+          <span>${text}</span>
+        </div>`;
     }
 
-    window.onload = async function() {
-      const btnContainer = document.getElementById("googleBtnContainer");
-      try {
-        const configRes = await fetch('/api/config');
-        const configData = await configRes.json();
-        const clientId = configData.google_client_id;
+    function showError(title, message, allowRetry = true) {
+      btnContainer.innerHTML = `
+        <div class="auth-alert" role="alert">
+          <strong>${title}</strong>
+          <span>${message}</span>
+          ${allowRetry ? '<div><button type="button" class="retry-btn" onclick="initLogin()">Try Again</button></div>' : ''}
+        </div>`;
+    }
 
-        if (!clientId || clientId.includes("your-google-client-id")) {
-          btnContainer.innerHTML = `<div style="color: #ef4444; font-size: 14px; border: 1px dashed #ef4444; padding: 12px; border-radius: 12px; background: rgba(239,68,68,0.1);">
-            <p><strong>Configuration Missing:</strong> Google Client ID not found.</p>
-            <p style="font-size: 12px; margin-top: 4px;">Update your <code>.env</code> file to enable authentication.</p>
-          </div>`;
+    async function handleCredentialResponse(response) {
+      setLoading('Verifying your Google account...');
+      statusNote.textContent = '';
+
+      try {
+        const res = await fetch('/api/auth/google', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id_token: response.credential })
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (res.ok && data.status === 'success') {
+          statusNote.textContent = 'Signed in. Opening workspace...';
+          window.location.replace('/');
+        } else {
+          showError('Sign-In Rejected', data.detail || 'Could not verify your Google token.');
+        }
+      } catch (err) {
+        console.error('Identity verification failure', err);
+        showError('Connection Error', 'Unable to reach the authentication server. Please verify the server is running.');
+      }
+    }
+
+    async function initLogin() {
+      setLoading('Checking session...');
+      statusNote.textContent = '';
+
+      try {
+        // Redirect immediately if already authenticated
+        const meRes = await fetch('/api/me', { cache: 'no-store' });
+        if (meRes.ok) {
+          const meData = await meRes.json();
+          if (meData.authenticated) {
+            window.location.replace('/');
+            return;
+          }
+        }
+
+        setLoading('Loading sign-in configuration...');
+        const configRes = await fetch('/api/config', { cache: 'no-store' });
+        if (!configRes.ok) {
+          throw new Error(`Configuration request failed (HTTP ${configRes.status})`);
+        }
+        const configData = await configRes.json();
+        const clientId = (configData.google_client_id || '').trim();
+
+        if (!clientId || clientId.includes('your-google-client-id')) {
+          showError(
+            'Google Sign-In Not Configured',
+            'GOOGLE_CLIENT_ID is missing from the server environment. Add it to your .env file and restart the server.',
+            false
+          );
           return;
         }
 
-        // Wait for Google script to be ready if needed
+        const startWait = Date.now();
+        const MAX_GSI_WAIT_MS = 8000;
+
         const initGoogle = () => {
           if (typeof google !== 'undefined' && google.accounts && google.accounts.id) {
+            btnContainer.innerHTML = '';
             google.accounts.id.initialize({
               client_id: clientId,
               callback: handleCredentialResponse,
-              auto_select: true
+              auto_select: false
             });
-            google.accounts.id.renderButton(
-              btnContainer,
-              { theme: "filled_black", size: "large", shape: "pill", width: 300 }
+            const buttonWidth = Math.min(300, Math.max(220, window.innerWidth - 96));
+            google.accounts.id.renderButton(btnContainer, {
+              theme: 'filled_black',
+              size: 'large',
+              shape: 'pill',
+              width: buttonWidth
+            });
+            statusNote.textContent = 'Protected by Google OAuth 2.0 session cookies.';
+          } else if (Date.now() - startWait > MAX_GSI_WAIT_MS) {
+            showError(
+              'Google Sign-In Script Unavailable',
+              'Could not load Google Sign-In (accounts.google.com). Check your network connection or content blocker and try again.'
             );
           } else {
-            setTimeout(initGoogle, 100);
+            setTimeout(initGoogle, 120);
           }
         };
-        initGoogle();
 
+        initGoogle();
       } catch (err) {
-        console.error("Failed to load configuration", err);
-        btnContainer.innerHTML = `<p style="color: #ef4444; font-size: 13px;">Connection error. Check console.</p>`;
+        console.error('Failed to initialize login', err);
+        showError('Unable to Connect', 'Could not reach the Beru server. Make sure it is running and reload this page.');
       }
-    };
+    }
+
+    document.addEventListener('DOMContentLoaded', initLogin);
   </script>
 </body>
 </html>

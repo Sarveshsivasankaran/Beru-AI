@@ -1,6 +1,5 @@
-# 🌒 BERU — Database Schema (Supabase / PostgreSQL)
-
--- Execute this in your Supabase SQL Editor to prepare your Shadow Realm.
+-- 🌒 BERU — Database Schema (Supabase / PostgreSQL)
+-- Execute this in your Supabase SQL Editor to prepare your database.
 
 -- 1. Users Table
 CREATE TABLE IF NOT EXISTS users (
@@ -27,16 +26,15 @@ CREATE TABLE IF NOT EXISTS user_master_profile (
     interests JSONB DEFAULT '[]'::jsonb
 );
 
--- 4. LangChain Message Store
--- This table is managed by PostgreChatMessageHistory or LangChain's SQL history
+-- 4. LangChain Message Store (Matches langchain_postgres.PostgresChatMessageHistory)
 CREATE TABLE IF NOT EXISTS message_store (
     id SERIAL PRIMARY KEY,
-    session_id TEXT NOT NULL,
+    session_id UUID NOT NULL,
     message JSONB NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Index for performance
+-- Indexes for performance
 CREATE INDEX IF NOT EXISTS idx_message_store_session_id ON message_store(session_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
 
@@ -49,6 +47,7 @@ BEGIN
 END;
 $$ language 'plpgsql';
 
+DROP TRIGGER IF EXISTS update_sessions_modtime ON sessions;
 CREATE TRIGGER update_sessions_modtime
     BEFORE UPDATE ON sessions
     FOR EACH ROW

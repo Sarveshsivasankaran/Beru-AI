@@ -2,19 +2,24 @@
 langchain>=0.3.0
 langchain-core>=0.3.0
 langchain-community>=0.3.0
+langchain-classic>=0.1.0
 langchain-openai>=0.2.0
 langchain-ollama>=0.3.0
 langchain-postgres>=0.0.12
 
+# ── Tools & Search ────────────────────────────────────────────────────────────
+ddgs>=9.0.0
+duckduckgo-search>=7.0.0
+
 # ── LLM Providers ─────────────────────────────────────────────────────────────
 openai>=1.50.0
-# ollama>=0.3.0
 
 # ── Cloud Storage (Supabase) ──────────────────────────────────────────────────
 supabase>=2.11.0
 psycopg2-binary>=2.9.9
 psycopg[binary,pool]
 psycopg-pool
+
 # ── Web Server ────────────────────────────────────────────────────────────────
 fastapi>=0.115.0
 uvicorn[standard]>=0.32.0
@@ -27,6 +32,7 @@ google-auth>=2.29.0
 # ── Utilities ─────────────────────────────────────────────────────────────────
 python-dotenv>=1.0.0
 httpx>=0.28.0
+requests>=2.32.0
 
 # ── Security & rate-limiting ───────────────────────────────────────────────────
 slowapi>=0.1.9

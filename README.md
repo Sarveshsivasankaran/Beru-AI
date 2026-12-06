@@ -12,11 +12,11 @@
 | **AI Engine** | LangChain — OpenAI GPT-4o-mini / OpenRouter / Ollama |
 | **Web Search** | DuckDuckGo via LangChain tool-calling agent |
 | **Voice Input** | OpenAI Whisper API (with local Whisper fallback) |
-| **Persistent Memory** | Supabase (PostgreSQL) via `langchain-postgres` |
-| **Frontend** | Glassmorphic SPA — HTML, Vanilla JS, Tailwind-inspired CSS |
+| **Persistent Memory** | Supabase (PostgreSQL) via `langchain-postgres` (automatic local SQLite fallback `beru.db` when unconfigured/offline) |
+| **Frontend** | Glassmorphic SPA — HTML, Vanilla JS, Responsive CSS |
 | **Auth** | Google OAuth 2.0 (via `google-auth`) |
 | **Hosting** | Render Persistent Web Service |
-| **Security** | `slowapi` rate-limiting, CSP headers, session middleware, HSTS |
+| **Security** | `slowapi` rate-limiting, security headers, session middleware, HSTS |
 
 ---
 
@@ -134,19 +134,21 @@ This repo ships with a `render.yaml` Render Blueprint:
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
+| `GET`  | `/api/health` | Fast server, storage, and LLM provider healthcheck |
 | `POST` | `/api/auth/google` | Authenticate via Google ID token |
 | `GET`  | `/api/me` | Get current authenticated user |
 | `POST` | `/api/logout` | Clear session |
 | `POST` | `/api/chat` | Send a chat message (text/image) |
 | `GET`  | `/api/history/{session_id}` | Load message history for a session |
 | `GET`  | `/api/sessions` | List all sessions for current user |
-| `DELETE` | `/api/sessions/{session_id}` | Delete a session |
+| `DELETE` | `/api/sessions/{session_id}` | Delete a session and its stored messages |
 | `PUT`  | `/api/sessions/{session_id}/title` | Rename a session |
 | `POST` | `/api/clear` | Clear history for a session |
 | `POST` | `/api/transcribe` | Transcribe audio (Whisper) |
-| `GET`  | `/api/models` | List available free OpenRouter models |
+| `GET`  | `/api/models` | List available free OpenRouter models (cached) |
 | `GET`  | `/api/config` | Return public frontend config (Google Client ID) |
 | `GET`  | `/api/master/profile` | Get user's long-term interest profile |
+| `DELETE` | `/api/master/profile` | Clear user's long-term interest profile |
 
 ---
 
