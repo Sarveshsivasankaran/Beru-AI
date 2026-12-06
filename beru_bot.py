@@ -20,6 +20,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 import httpx
+import psycopg
 from fastapi import (
     Depends,
     FastAPI,
@@ -72,21 +73,89 @@ logger = logging.getLogger(__name__)
 security_logger = logging.getLogger("security")
 security_logger.setLevel(logging.INFO if Config.LOG_SECURITY_EVENTS else logging.WARNING)
 
-# ─── Local Whisper (Lazy Loaded) ──────────────────────────────────────────────
+# ─── Local Speech-to-Text (Lazy Loaded) ───────────────────────────────────────
 _local_whisper_model = None
+_local_whisper_backend = None
+_whisper_lock = None
+
+
+def _get_whisper_lock():
+    global _whisper_lock
+    if _whisper_lock is None:
+        import threading
+
+        _whisper_lock = threading.Lock()
+    return _whisper_lock
 
 
 def get_whisper_model():
-    global _local_whisper_model
-    if _local_whisper_model is None:
+    """Load faster-whisper (preferred, bundled PyAV) or openai-whisper lazily."""
+    global _local_whisper_model, _local_whisper_backend
+    if _local_whisper_model is not None:
+        return _local_whisper_backend, _local_whisper_model
+
+    with _get_whisper_lock():
+        if _local_whisper_model is not None:
+            return _local_whisper_backend, _local_whisper_model
+        try:
+            from faster_whisper import WhisperModel
+
+            _local_whisper_model = WhisperModel(
+                Config.WHISPER_MODEL, device="cpu", compute_type="int8"
+            )
+            _local_whisper_backend = "faster_whisper"
+            logger.info("Loaded faster-whisper model (%s).", Config.WHISPER_MODEL)
+            return _local_whisper_backend, _local_whisper_model
+        except Exception as fw_exc:
+            logger.warning("faster-whisper unavailable (%s); checking openai-whisper.", fw_exc)
+
         try:
             import whisper
 
             _local_whisper_model = whisper.load_model(Config.WHISPER_MODEL)
-            logger.info("Local Whisper model (%s) loaded.", Config.WHISPER_MODEL)
-        except Exception as exc:
-            logger.error("Failed to load Whisper: %s", exc)
-    return _local_whisper_model
+            _local_whisper_backend = "openai_whisper"
+            logger.info("Loaded openai-whisper model (%s).", Config.WHISPER_MODEL)
+        except Exception as w_exc:
+            logger.warning("openai-whisper unavailable: %s", w_exc)
+
+    return _local_whisper_backend, _local_whisper_model
+
+
+def _decode_audio_to_float32(audio_path: str):
+    """Decode any audio container (webm/ogg/mp4/wav/mp3) to 16kHz mono float32 via PyAV."""
+    import av
+    import numpy as np
+
+    samples = []
+    resampler = av.AudioResampler(format="flt", layout="mono", rate=16000)
+    with av.open(audio_path) as container:
+        if not container.streams.audio:
+            return np.zeros(0, dtype=np.float32)
+        for frame in container.decode(audio=0):
+            for resampled in resampler.resample(frame):
+                samples.append(resampled.to_ndarray().reshape(-1))
+        for resampled in resampler.resample(None):
+            samples.append(resampled.to_ndarray().reshape(-1))
+    return np.concatenate(samples).astype(np.float32) if samples else np.zeros(0, dtype=np.float32)
+
+
+def _decode_audio_to_wav_bytes(audio_path: str) -> bytes:
+    """Convert any audio container to 16kHz 16-bit mono PCM WAV bytes via PyAV."""
+    import io
+    import wave
+
+    import av
+    import numpy as np
+
+    float_audio = _decode_audio_to_float32(audio_path)
+    pcm16 = np.clip(float_audio * 32767.0, -32768, 32767).astype("<i2")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(16000)
+        wav_file.writeframes(pcm16.tobytes())
+    return buf.getvalue()
 
 
 # ─── System Prompts ───────────────────────────────────────────────────────────
@@ -231,6 +300,7 @@ class BeruBot:
                     temperature=0.7,
                     api_key=Config.OPENAI_API_KEY,
                     timeout=Config.REQUEST_TIMEOUT,
+                    max_retries=1,
                 ),
             )
         if Config.OPENROUTER_API_KEY:
@@ -243,6 +313,7 @@ class BeruBot:
                     api_key=Config.OPENROUTER_API_KEY,
                     base_url="https://openrouter.ai/api/v1",
                     timeout=Config.REQUEST_TIMEOUT,
+                    max_retries=1,
                 ),
             )
         return (
@@ -261,15 +332,19 @@ class BeruBot:
         if not model_name:
             return self.llm
         cleaned = model_name.strip()
+        if cleaned == self.default_model:
+            return self.llm
         if not _MODEL_NAME_RE.match(cleaned):
             logger.warning("Rejected invalid model name: %s", model_name)
             return self.llm
-        if "gpt" in cleaned.lower() and Config.OPENAI_API_KEY:
+        lowered = cleaned.lower()
+        if lowered.startswith(("gpt-", "o1", "o3", "o4", "chatgpt-")) and Config.OPENAI_API_KEY:
             return ChatOpenAI(
                 model=cleaned,
                 temperature=0.7,
                 api_key=Config.OPENAI_API_KEY,
                 timeout=Config.REQUEST_TIMEOUT,
+                max_retries=1,
             )
         if Config.OPENROUTER_API_KEY:
             return ChatOpenAI(
@@ -278,6 +353,7 @@ class BeruBot:
                 api_key=Config.OPENROUTER_API_KEY,
                 base_url="https://openrouter.ai/api/v1",
                 timeout=Config.REQUEST_TIMEOUT,
+                max_retries=1,
             )
         return Ollama(model=cleaned, base_url=Config.OLLAMA_HOST)
 
@@ -397,36 +473,49 @@ class BeruBot:
         system_prompt = self._build_system_prompt(master_interests, user_name)
         image_data_url = _normalize_image_url(image_base64)
 
+        def _run_with_fallback(conn=None) -> str:
+            effective_no_save = no_save if conn is None else False
+            try:
+                return self._invoke_with_history(
+                    llm,
+                    system_prompt,
+                    message,
+                    session_id,
+                    image_data_url,
+                    no_save=effective_no_save,
+                    conn=conn,
+                )
+            except psycopg.Error:
+                raise
+            except Exception as model_err:
+                if llm is not self.llm:
+                    logger.warning(
+                        "Selected model '%s' failed (%s); falling back to default model '%s'.",
+                        model_name,
+                        model_err,
+                        self.default_model,
+                    )
+                    return self._invoke_with_history(
+                        self.llm,
+                        system_prompt,
+                        message,
+                        session_id,
+                        image_data_url,
+                        no_save=effective_no_save,
+                        conn=conn,
+                    )
+                raise
+
         def _execute() -> str:
             pool = None if no_save else DatabaseManager.get_pool()
             if pool:
                 try:
                     with pool.connection() as conn:
-                        return self._invoke_with_history(
-                            llm,
-                            system_prompt,
-                            message,
-                            session_id,
-                            image_data_url,
-                            no_save=False,
-                            conn=conn,
-                        )
-                except Exception as exc:
-                    # Only fall back to SQLite if the error is a DB connection issue
-                    if isinstance(exc, OSError) or "connection" in str(exc).lower():
-                        DatabaseManager.mark_cloud_unavailable(str(exc))
-                    else:
-                        raise
+                        return _run_with_fallback(conn=conn)
+                except psycopg.Error as exc:
+                    DatabaseManager.mark_cloud_unavailable(str(exc))
 
-            return self._invoke_with_history(
-                llm,
-                system_prompt,
-                message,
-                session_id,
-                image_data_url,
-                no_save=no_save,
-                conn=None,
-            )
+            return _run_with_fallback(conn=None)
 
         response = await asyncio.to_thread(_execute)
 
@@ -920,14 +1009,26 @@ async def list_models():
             data = res.json()
             free_models: List[str] = []
             for model in data.get("data", []):
+                model_id = model.get("id") or ""
+                if not model_id:
+                    continue
+                lowered_id = model_id.lower()
+                # Skip specialized audio-gen or tool-call-only endpoints unsuitable for general chat
+                if any(skip in lowered_id for skip in ("lyria", "toolcall", "whisper", "embed")):
+                    continue
+                arch = model.get("architecture") or {}
+                out_mods = arch.get("output_modalities") or ["text"]
+                if "text" not in out_mods or "audio" in out_mods:
+                    continue
+
                 pricing = model.get("pricing", {}) or {}
                 try:
                     prompt_price = float(pricing.get("prompt", 0) or 0)
                     completion_price = float(pricing.get("completion", 0) or 0)
                 except (TypeError, ValueError):
                     continue
-                if prompt_price == 0 and completion_price == 0 and model.get("id"):
-                    free_models.append(model["id"])
+                if prompt_price == 0 and completion_price == 0:
+                    free_models.append(model_id)
 
             if Config.OPENROUTER_DEFAULT_MODEL not in free_models:
                 free_models.insert(0, Config.OPENROUTER_DEFAULT_MODEL)
@@ -954,10 +1055,12 @@ async def list_models():
 async def transcribe_audio(
     audio: UploadFile = File(...), user_id: str = Depends(get_current_user)
 ):
-    """Transcribe uploaded audio using OpenAI Whisper API or local Whisper fallback."""
+    """Transcribe uploaded audio via OpenAI Whisper API, faster-whisper, or SpeechRecognition."""
     temp_path: Optional[str] = None
     try:
         contents = await audio.read()
+        if not contents:
+            return {"status": "error", "message": "Empty audio recording."}
         if len(contents) > 25 * 1024 * 1024:
             raise HTTPException(status_code=413, detail="Audio file too large (max 25MB)")
 
@@ -970,6 +1073,7 @@ async def transcribe_audio(
             temp_path = tmp.name
 
         transcript_text = ""
+        engine_ran = False
 
         if Config.OPENAI_API_KEY:
             try:
@@ -981,24 +1085,68 @@ async def transcribe_audio(
                         model="whisper-1",
                         file=audio_file,
                     )
-                transcript_text = getattr(transcript, "text", "") or ""
+                engine_ran = True
+                transcript_text = (getattr(transcript, "text", "") or "").strip()
             except Exception as api_err:
                 logger.error("API Whisper failed: %s", api_err)
 
         if not transcript_text:
-            local_model = await asyncio.to_thread(get_whisper_model)
-            if local_model:
+            backend_name, local_model = await asyncio.to_thread(get_whisper_model)
+            if local_model and backend_name == "faster_whisper":
                 try:
-                    logger.info("Using local Whisper (%s) for %s", Config.WHISPER_MODEL, user_id)
+                    def _run_faster_whisper():
+                        audio_arr = _decode_audio_to_float32(temp_path)
+                        if audio_arr.size < 1600:
+                            return ""
+                        segments, _info = local_model.transcribe(
+                            audio_arr,
+                            beam_size=1,
+                            vad_filter=True,
+                            initial_prompt="Beru AI technical coding assistant.",
+                        )
+                        return " ".join(s.text.strip() for s in segments if s.text).strip()
+
+                    transcript_text = await asyncio.to_thread(_run_faster_whisper)
+                    engine_ran = True
+                except Exception as fw_err:
+                    logger.error("faster-whisper failed: %s", fw_err)
+            elif local_model and backend_name == "openai_whisper":
+                try:
                     result = await asyncio.to_thread(local_model.transcribe, temp_path)
                     transcript_text = (result.get("text") or "").strip()
+                    engine_ran = True
                 except Exception as local_err:
-                    logger.error("Local Whisper failed: %s", local_err)
+                    logger.error("openai-whisper failed: %s", local_err)
 
         if not transcript_text:
+            try:
+                import io
+                import speech_recognition as sr
+
+                def _run_sr():
+                    wav_bytes = _decode_audio_to_wav_bytes(temp_path)
+                    recognizer = sr.Recognizer()
+                    with sr.AudioFile(io.BytesIO(wav_bytes)) as source:
+                        audio_data = recognizer.record(source)
+                    return recognizer.recognize_google(audio_data)
+
+                transcript_text = (await asyncio.to_thread(_run_sr)).strip()
+                engine_ran = True
+            except Exception as sr_err:
+                if type(sr_err).__name__ == "UnknownValueError":
+                    engine_ran = True
+                else:
+                    logger.warning("SpeechRecognition fallback failed: %s", sr_err)
+
+        if not transcript_text:
+            if engine_ran:
+                return {
+                    "status": "error",
+                    "message": "No clear speech detected. Please speak closer to the mic and try again.",
+                }
             return {
                 "status": "error",
-                "message": "Voice transcription requires a local Whisper package or OpenAI API key.",
+                "message": "No speech-to-text engine is configured on the server.",
             }
 
         return {"status": "success", "text": transcript_text}

@@ -197,6 +197,7 @@ def test_models_endpoint_and_image_helpers(isolated_client: TestClient):
     assert isinstance(payload["models"], list)
     assert len(payload["models"]) >= 1
     assert "provider" in payload and "default_model" in payload
+    assert all("lyria" not in m.lower() and "toolcall" not in m.lower() for m in payload["models"])
 
     assert beru_bot._normalize_image_url("QUJD") == "data:image/jpeg;base64,QUJD"
     assert beru_bot._normalize_image_url("data:image/png;base64,QUJD") == "data:image/png;base64,QUJD"
@@ -208,4 +209,57 @@ def test_models_endpoint_and_image_helpers(isolated_client: TestClient):
     )
     assert extracted["content"] == "Look at {braces}"
     assert extracted["image"] == "data:image/png;base64,QUJD"
+
+
+def test_bot_falls_back_to_default_model_when_selected_model_fails(isolated_client: TestClient):
+    bot = beru_bot.BeruBot()
+    calls = []
+
+    def fake_invoke(active_llm, system_prompt, message, session_id, image_data_url, no_save, conn=None):
+        calls.append(active_llm)
+        if active_llm is not bot.llm:
+            raise RuntimeError("Upstream 429 rate limit")
+        return "Fallback reply OK"
+
+    import asyncio
+
+    with patch.object(bot, "_invoke_with_history", side_effect=fake_invoke):
+        out = asyncio.run(
+            bot.get_response("Hello", "web_fb_1", model_name="google/gemma-4-31b-it:free", no_save=True)
+        )
+    assert out == "Fallback reply OK"
+    assert len(calls) == 2
+    assert calls[1] is bot.llm
+
+
+def test_transcribe_endpoint_with_pyav_and_mocked_whisper(isolated_client: TestClient):
+    import io
+    import wave
+
+    _login_user(isolated_client, "voice@example.com", "Voice User")
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(16000)
+        wav_file.writeframes(b"\x01\x00" * 3200)
+    wav_bytes = buf.getvalue()
+
+    class FakeSegment:
+        def __init__(self, text):
+            self.text = text
+
+    class FakeWhisperModel:
+        def transcribe(self, audio_arr, **_kwargs):
+            assert audio_arr.shape[0] == 3200
+            return [FakeSegment("Hello Beru")], None
+
+    with patch("beru_bot.get_whisper_model", return_value=("faster_whisper", FakeWhisperModel())):
+        res = isolated_client.post(
+            "/api/transcribe",
+            files={"audio": ("recording.wav", wav_bytes, "audio/wav")},
+        )
+    assert res.status_code == 200
+    assert res.json() == {"status": "success", "text": "Hello Beru"}
 

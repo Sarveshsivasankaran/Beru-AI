@@ -192,10 +192,12 @@
       position: relative;
       z-index: 1;
       display: grid;
-      grid-template-columns: 292px minmax(0, 1fr);
+      grid-template-columns: 288px minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
       height: 100vh;
       height: 100dvh;
       width: 100%;
+      overflow: hidden;
     }
 
     .app.app-locked {
@@ -208,7 +210,11 @@
       border-right: var(--border-subtle);
       display: flex;
       flex-direction: column;
+      height: 100%;
+      max-height: 100%;
+      min-width: 0;
       min-height: 0;
+      overflow: hidden;
       position: relative;
     }
 
@@ -221,14 +227,17 @@
       height: 2px;
       background: linear-gradient(90deg, var(--purple-glow), var(--blue-glow));
       opacity: 0.55;
+      pointer-events: none;
     }
 
     .sidebar-brand {
       display: flex;
       align-items: center;
       gap: 12px;
-      padding: 16px 16px 12px;
-      border-bottom: 1px solid rgba(124, 58, 237, 0.12);
+      padding: 14px 14px 12px;
+      border-bottom: 1px solid rgba(124, 58, 237, 0.14);
+      flex-shrink: 0;
+      min-width: 0;
     }
 
     .brand-avatar {
@@ -250,6 +259,7 @@
     .brand-meta {
       display: flex;
       flex-direction: column;
+      flex: 1 1 0;
       min-width: 0;
     }
 
@@ -258,6 +268,9 @@
       font-size: 16px;
       font-weight: 900;
       letter-spacing: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       background: linear-gradient(135deg, #e9d5ff, var(--blue-bright), var(--gold-bright));
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
@@ -270,14 +283,34 @@
       color: var(--text-dim);
       letter-spacing: 0.8px;
       text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sidebar-close-btn {
+      display: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid rgba(124, 58, 237, 0.25);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--silver);
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      flex-shrink: 0;
+      align-items: center;
+      justify-content: center;
     }
 
     .sidebar-nav {
-      padding: 12px;
+      padding: 12px 12px 8px;
       display: flex;
       flex-direction: column;
       gap: 8px;
       flex-shrink: 0;
+      min-width: 0;
     }
 
     .search-box {
@@ -336,27 +369,46 @@
     }
 
     .nav-actions-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
     }
 
     .nav-btn {
       display: flex;
       align-items: center;
-      justify-content: center;
-      gap: 8px;
-      min-height: 40px;
-      padding: 8px 10px;
+      justify-content: flex-start;
+      gap: 10px;
+      width: 100%;
+      min-height: 38px;
+      padding: 8px 12px;
       border-radius: 10px;
-      border: 1px solid rgba(124, 58, 237, 0.25);
+      border: 1px solid rgba(124, 58, 237, 0.24);
       background: rgba(124, 58, 237, 0.08);
       color: var(--text-main);
       font-family: var(--font-body);
       font-size: 13px;
       font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       cursor: pointer;
-      transition: background 0.2s, border-color 0.2s, transform 0.15s;
+      transition: background 0.2s, border-color 0.2s;
+    }
+
+    .nav-btn svg {
+      flex-shrink: 0;
+    }
+
+    .nav-btn-badge {
+      margin-left: auto;
+      font-size: 10px;
+      font-family: var(--font-mono);
+      color: var(--text-dim);
+      background: rgba(255, 255, 255, 0.06);
+      padding: 2px 7px;
+      border-radius: 999px;
+      flex-shrink: 0;
     }
 
     .nav-btn:hover {
@@ -370,8 +422,13 @@
       color: #fff;
     }
 
+    .nav-btn.incognito-active .nav-btn-badge {
+      background: rgba(255, 255, 255, 0.2);
+      color: #fff;
+    }
+
     .sidebar-section-label {
-      padding: 12px 14px 6px;
+      padding: 10px 14px 6px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -384,15 +441,16 @@
     }
 
     .history-list {
-      flex: 1;
+      flex: 1 1 0;
       min-height: 0;
       overflow-y: auto;
-      padding: 4px 10px 8px;
+      overflow-x: hidden;
+      padding: 2px 10px 8px;
     }
 
     .history-item {
       position: relative;
-      padding: 10px 10px;
+      padding: 9px 10px;
       margin-bottom: 4px;
       border-radius: 10px;
       border: 1px solid transparent;
@@ -401,6 +459,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      min-width: 0;
     }
 
     .history-item:hover {
@@ -414,7 +473,7 @@
     }
 
     .h-meta {
-      flex: 1;
+      flex: 1 1 0;
       min-width: 0;
       display: flex;
       flex-direction: column;
@@ -438,26 +497,27 @@
       font-size: 10.5px;
       font-family: var(--font-mono);
       color: var(--text-dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .h-actions {
-      display: flex;
+      display: none;
       align-items: center;
       gap: 2px;
-      opacity: 0;
-      transition: opacity 0.15s;
       flex-shrink: 0;
     }
 
     .history-item:hover .h-actions,
     .history-item:focus-within .h-actions,
     .history-item.active .h-actions {
-      opacity: 1;
+      display: flex;
     }
 
     @media (hover: none) {
       .h-actions {
-        opacity: 0.85;
+        display: flex;
       }
     }
 
@@ -523,24 +583,49 @@
 
     /* Master Profile / Interests */
     .interests-panel {
-      padding: 10px 14px;
+      padding: 8px 12px;
       border-top: 1px solid rgba(255, 255, 255, 0.06);
       flex-shrink: 0;
+      min-width: 0;
+      overflow: hidden;
     }
 
     .interests-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 6px;
+      gap: 8px;
     }
 
-    .interests-header span {
+    .interests-toggle-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: none;
+      border: none;
+      color: var(--text-dim);
       font-size: 10.5px;
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.9px;
-      color: var(--text-dim);
+      cursor: pointer;
+      padding: 4px 2px;
+    }
+
+    .interests-toggle-btn:hover {
+      color: var(--text-main);
+    }
+
+    .interests-chevron {
+      transition: transform 0.2s ease;
+    }
+
+    .interests-panel.collapsed .interests-chevron {
+      transform: rotate(-90deg);
+    }
+
+    .interests-panel.collapsed .interest-tags {
+      display: none;
     }
 
     .interests-clear-btn {
@@ -550,6 +635,7 @@
       font-size: 11px;
       cursor: pointer;
       display: none;
+      padding: 2px 4px;
     }
 
     .interests-clear-btn:hover {
@@ -560,7 +646,8 @@
       display: flex;
       flex-wrap: wrap;
       gap: 5px;
-      max-height: 68px;
+      margin-top: 6px;
+      max-height: 76px;
       overflow-y: auto;
     }
 
@@ -572,6 +659,10 @@
       color: var(--blue-bright);
       border-radius: 999px;
       font-family: var(--font-mono);
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .interest-empty {
@@ -581,12 +672,14 @@
 
     /* Sidebar Footer */
     .sidebar-footer {
-      padding: 12px 14px 14px;
+      padding: 10px 12px 12px;
       border-top: 1px solid rgba(255, 255, 255, 0.06);
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
       flex-shrink: 0;
+      min-width: 0;
+      overflow: hidden;
     }
 
     .user-profile {
@@ -597,6 +690,8 @@
       display: flex;
       align-items: center;
       gap: 10px;
+      min-width: 0;
+      overflow: hidden;
     }
 
     .user-avatar {
@@ -619,7 +714,8 @@
       display: flex;
       flex-direction: column;
       min-width: 0;
-      flex: 1;
+      flex: 1 1 0;
+      overflow: hidden;
     }
 
     .user-name {
@@ -634,6 +730,9 @@
     .user-plan {
       font-size: 11px;
       color: var(--text-dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .logout-btn {
@@ -662,6 +761,13 @@
       gap: 8px;
       font-size: 11px;
       color: var(--text-dim);
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    #backendStatusText {
+      flex-shrink: 0;
     }
 
     .status-dot {
@@ -1653,7 +1759,10 @@
         left: 0;
         top: 0;
         bottom: 0;
-        width: min(300px, 84vw);
+        height: 100vh;
+        height: 100dvh;
+        max-height: 100dvh;
+        width: min(300px, 86vw);
         z-index: 1000;
         transform: translateX(-100%);
         transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
@@ -1662,6 +1771,10 @@
       .sidebar.active {
         transform: translateX(0);
         box-shadow: 20px 0 50px rgba(0, 0, 0, 0.65);
+      }
+
+      .sidebar-close-btn {
+        display: inline-flex;
       }
 
       .menu-toggle {
@@ -1760,6 +1873,7 @@
           <div class="brand-name">BERU AI</div>
           <div class="brand-sub" id="storageModeLabel">Connecting...</div>
         </div>
+        <button type="button" class="sidebar-close-btn" onclick="toggleSidebar(false)" aria-label="Close navigation menu">×</button>
       </div>
 
       <div class="sidebar-nav">
@@ -1795,7 +1909,8 @@
               <circle cx="15" cy="17" r="2.5"></circle>
               <path d="M11.5 17h1"></path>
             </svg>
-            <span id="incognitoText">Incognito</span>
+            <span id="incognitoText">Incognito Mode</span>
+            <span class="nav-btn-badge" id="incognitoBadge">Off</span>
           </button>
         </div>
       </div>
@@ -1811,9 +1926,14 @@
         <div class="skeleton-row"></div>
       </div>
 
-      <div class="interests-panel" id="interestsPanel">
+      <div class="interests-panel collapsed" id="interestsPanel">
         <div class="interests-header">
-          <span>Learned Profile</span>
+          <button type="button" class="interests-toggle-btn" id="interestsToggleBtn" onclick="toggleInterestsPanel()" aria-expanded="false">
+            <svg class="interests-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+            <span>Learned Profile <span id="interestsCountBadge"></span></span>
+          </button>
           <button type="button" class="interests-clear-btn" id="clearInterestsBtn" onclick="confirmClearInterests()">Clear</button>
         </div>
         <div class="interest-tags" id="interestsList">
@@ -2712,11 +2832,13 @@
       document.body.classList.toggle('incognito-mode', enabled);
       const btn = document.getElementById('incognitoBtn');
       const textEl = document.getElementById('incognitoText');
+      const badgeEl = document.getElementById('incognitoBadge');
       const listEl = document.getElementById('sessionList');
 
       btn.classList.toggle('incognito-active', enabled);
       btn.setAttribute('aria-pressed', String(enabled));
-      textEl.textContent = enabled ? 'Exit Incognito' : 'Incognito';
+      textEl.textContent = enabled ? 'Exit Incognito' : 'Incognito Mode';
+      if (badgeEl) badgeEl.textContent = enabled ? 'On' : 'Off';
 
       if (enabled) {
         originalSessionId = SESSION_ID;
@@ -3040,6 +3162,14 @@
     }
 
     // ── Master Profile / Interests ───────────────────────────────
+    function toggleInterestsPanel() {
+      const panel = document.getElementById('interestsPanel');
+      const toggleBtn = document.getElementById('interestsToggleBtn');
+      if (!panel) return;
+      const collapsed = panel.classList.toggle('collapsed');
+      if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(!collapsed));
+    }
+
     async function fetchInterests() {
       try {
         const res = await fetch('/api/master/profile', { cache: 'no-store' });
@@ -3047,10 +3177,12 @@
         const data = await res.json();
         const list = document.getElementById('interestsList');
         const clearBtn = document.getElementById('clearInterestsBtn');
+        const countBadge = document.getElementById('interestsCountBadge');
         if (!list) return;
 
         const interests = Array.isArray(data.interests) ? data.interests : [];
         list.innerHTML = '';
+        if (countBadge) countBadge.textContent = interests.length ? `(${interests.length})` : '';
 
         if (!interests.length) {
           list.innerHTML = '<span class="interest-empty">Topics you discuss appear here.</span>';
@@ -3062,6 +3194,7 @@
         interests.forEach((trait) => {
           const span = document.createElement('span');
           span.className = 'interest-tag';
+          span.title = trait;
           span.textContent = trait;
           list.appendChild(span);
         });
@@ -3240,24 +3373,106 @@
       }
     });
 
-    // ── Voice Input (Web Speech API) ─────────────────────────────
+    // ── Voice Input (MediaRecorder -> /api/transcribe + Web Speech Fallback) ─
     let recognition = null;
+    let mediaRecorder = null;
+    let mediaStream = null;
+    let audioChunks = [];
+    let recordingTimer = null;
+    let recordingStartedAt = 0;
+    let silenceWatcherRaf = null;
+    let audioContext = null;
     let isRecording = false;
+    let isTranscribing = false;
+
+    function stopRecordingResources() {
+      if (recordingTimer) {
+        clearInterval(recordingTimer);
+        recordingTimer = null;
+      }
+      if (silenceWatcherRaf) {
+        cancelAnimationFrame(silenceWatcherRaf);
+        silenceWatcherRaf = null;
+      }
+      if (audioContext) {
+        audioContext.close().catch(() => {});
+        audioContext = null;
+      }
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+      }
+    }
 
     function stopRecordingUI() {
       const btn = document.getElementById('voiceBtn');
       const wrapper = document.getElementById('inputWrapper');
+      const input = document.getElementById('messageInput');
       isRecording = false;
       if (btn) btn.classList.remove('voice-recording');
       if (wrapper) wrapper.classList.remove('recording-active');
+      if (input && !isTranscribing) {
+        input.placeholder = 'Ask Beru anything...';
+      }
+      stopRecordingResources();
     }
 
-    function toggleVoiceRecognition() {
+    function appendTranscriptToInput(text) {
+      const input = document.getElementById('messageInput');
+      const cleaned = (text || '').trim();
+      if (!cleaned || !input) return;
+      const existing = input.value.trim();
+      input.value = existing ? `${existing} ${cleaned}` : cleaned;
+      autoResize(input);
+      input.focus();
+    }
+
+    async function transcribeRecordedBlob(blob, mimeType) {
+      const input = document.getElementById('messageInput');
+      const btn = document.getElementById('voiceBtn');
+      isTranscribing = true;
+      if (btn) btn.disabled = true;
+      if (input) input.placeholder = 'Transcribing voice...';
+
+      try {
+        let ext = 'webm';
+        if (mimeType && mimeType.includes('ogg')) ext = 'ogg';
+        else if (mimeType && mimeType.includes('mp4')) ext = 'mp4';
+        else if (mimeType && mimeType.includes('wav')) ext = 'wav';
+
+        const formData = new FormData();
+        formData.append('audio', blob, `recording.${ext}`);
+
+        const res = await fetch(`${API_BASE}/api/transcribe`, {
+          method: 'POST',
+          body: formData
+        });
+        if (res.status === 401) {
+          window.location.replace('/login');
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.status === 'success' && data.text) {
+          appendTranscriptToInput(data.text);
+        } else {
+          showToast(data.message || data.detail || 'Could not transcribe audio.', 'error');
+        }
+      } catch (err) {
+        console.error('Transcription upload failed:', err);
+        showToast('Failed to send audio for transcription.', 'error');
+      } finally {
+        isTranscribing = false;
+        if (btn) btn.disabled = false;
+        if (input) input.placeholder = 'Ask Beru anything...';
+      }
+    }
+
+    function startSpeechRecognitionFallback() {
       const input = document.getElementById('messageInput');
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
       if (!SpeechRecognition) {
-        showToast('Voice dictation requires Chrome, Edge, or Safari.', 'error');
+        showToast('Microphone recording is unavailable in this browser.', 'error');
         return;
       }
 
@@ -3266,45 +3481,174 @@
         return;
       }
 
-      if (!recognition) {
-        recognition = new SpeechRecognition();
-        recognition.continuous = false;
-        recognition.interimResults = false;
-        recognition.lang = 'en-US';
+      const baseText = input.value.trim();
+      let finalTranscript = '';
 
-        recognition.onstart = () => {
-          isRecording = true;
-          document.getElementById('voiceBtn').classList.add('voice-recording');
-          document.getElementById('inputWrapper').classList.add('recording-active');
-          input.placeholder = 'Listening...';
-        };
+      recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = 'en-US';
 
-        recognition.onresult = (event) => {
-          const transcript = event.results[0][0].transcript;
-          const existing = input.value.trim();
-          input.value = existing ? `${existing} ${transcript}` : transcript;
-          autoResize(input);
-          input.focus();
-        };
+      recognition.onstart = () => {
+        isRecording = true;
+        document.getElementById('voiceBtn').classList.add('voice-recording');
+        document.getElementById('inputWrapper').classList.add('recording-active');
+        input.placeholder = 'Listening... (Click mic to stop)';
+      };
 
-        recognition.onerror = (event) => {
-          if (event.error === 'not-allowed') {
-            showToast('Microphone access denied. Check browser permissions.', 'error');
-          } else if (event.error !== 'aborted') {
-            showToast('No clear speech detected. Try again.', 'error');
+      recognition.onresult = (event) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const piece = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalTranscript += (finalTranscript ? ' ' : '') + piece.trim();
+          } else {
+            interim += piece;
           }
-        };
+        }
+        const combined = [baseText, finalTranscript, interim.trim()].filter(Boolean).join(' ');
+        input.value = combined;
+        autoResize(input);
+      };
 
-        recognition.onend = () => {
-          stopRecordingUI();
-          input.placeholder = 'Ask Beru anything...';
-        };
-      }
+      recognition.onerror = (event) => {
+        if (event.error === 'not-allowed') {
+          showToast('Microphone access denied. Allow mic permissions in browser settings.', 'error');
+        } else if (event.error !== 'aborted') {
+          showToast('Voice recognition error (' + event.error + ').', 'error');
+        }
+      };
+
+      recognition.onend = () => {
+        stopRecordingUI();
+        input.focus();
+      };
 
       try {
         recognition.start();
       } catch (err) {
-        console.error('Speech start error', err);
+        stopRecordingUI();
+        showToast('Unable to start browser voice recognition.', 'error');
+      }
+    }
+
+    async function toggleVoiceRecognition() {
+      if (isTranscribing) return;
+
+      // If currently recording via MediaRecorder, stop and transcribe immediately
+      if (isRecording && mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+        return;
+      }
+
+      // If currently recording via SpeechRecognition fallback, stop it
+      if (isRecording && recognition) {
+        recognition.stop();
+        return;
+      }
+
+      // Prefer MediaRecorder -> /api/transcribe so voice works reliably in all browsers
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+        startSpeechRecognitionFallback();
+        return;
+      }
+
+      const input = document.getElementById('messageInput');
+      const btn = document.getElementById('voiceBtn');
+      const wrapper = document.getElementById('inputWrapper');
+
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const candidateTypes = [
+          'audio/webm;codecs=opus',
+          'audio/webm',
+          'audio/ogg;codecs=opus',
+          'audio/mp4'
+        ];
+        const chosenMime = candidateTypes.find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+        audioChunks = [];
+        mediaRecorder = chosenMime ? new MediaRecorder(mediaStream, { mimeType: chosenMime }) : new MediaRecorder(mediaStream);
+
+        mediaRecorder.ondataavailable = (event) => {
+          if (event.data && event.data.size > 0) {
+            audioChunks.push(event.data);
+          }
+        };
+
+        mediaRecorder.onstop = async () => {
+          const durationMs = Date.now() - recordingStartedAt;
+          const mime = mediaRecorder.mimeType || chosenMime || 'audio/webm';
+          const recordedBlob = new Blob(audioChunks, { type: mime });
+          stopRecordingUI();
+
+          if (durationMs < 350 || recordedBlob.size < 256) {
+            showToast('Recording was too short. Hold/speak a bit longer.', 'info');
+            return;
+          }
+          await transcribeRecordedBlob(recordedBlob, mime);
+        };
+
+        isRecording = true;
+        recordingStartedAt = Date.now();
+        btn.classList.add('voice-recording');
+        wrapper.classList.add('recording-active');
+        input.placeholder = 'Listening 0:00... (Click mic to finish)';
+
+        recordingTimer = setInterval(() => {
+          const secs = Math.floor((Date.now() - recordingStartedAt) / 1000);
+          const mins = Math.floor(secs / 60);
+          const rem = String(secs % 60).padStart(2, '0');
+          input.placeholder = `Listening ${mins}:${rem}... (Click mic to finish)`;
+        }, 500);
+
+        // Optional silence auto-stop after speech is detected
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            audioContext = new AudioCtx();
+            const source = audioContext.createMediaStreamSource(mediaStream);
+            const analyser = audioContext.createAnalyser();
+            analyser.fftSize = 1024;
+            source.connect(analyser);
+            const dataArr = new Uint8Array(analyser.fftSize);
+            let heardSpeech = false;
+            let lastLoudAt = Date.now();
+
+            const monitorSilence = () => {
+              if (!isRecording || !mediaRecorder || mediaRecorder.state !== 'recording') return;
+              analyser.getByteTimeDomainData(dataArr);
+              let peak = 0;
+              for (let i = 0; i < dataArr.length; i++) {
+                const amp = Math.abs(dataArr[i] - 128);
+                if (amp > peak) peak = amp;
+              }
+              const now = Date.now();
+              if (peak > 8) {
+                heardSpeech = true;
+                lastLoudAt = now;
+              } else if (heardSpeech && now - recordingStartedAt > 1800 && now - lastLoudAt > 2000) {
+                mediaRecorder.stop();
+                return;
+              }
+              silenceWatcherRaf = requestAnimationFrame(monitorSilence);
+            };
+            silenceWatcherRaf = requestAnimationFrame(monitorSilence);
+          }
+        } catch (_audioErr) {
+          // Manual stop still works if AudioContext is restricted
+        }
+
+        mediaRecorder.start(250);
+      } catch (err) {
+        stopRecordingUI();
+        if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+          showToast('Microphone permission denied. Allow access in browser settings.', 'error');
+        } else if (err && err.name === 'NotFoundError') {
+          showToast('No microphone detected on this device.', 'error');
+        } else {
+          console.error('MediaRecorder start failed:', err);
+          startSpeechRecognitionFallback();
+        }
       }
     }
   </script>

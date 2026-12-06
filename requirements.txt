@@ -29,10 +29,14 @@ itsdangerous>=2.1.2
 python-multipart>=0.0.9
 google-auth>=2.29.0
 
-# ── Utilities ─────────────────────────────────────────────────────────────────
+# ── Utilities & Voice Transcription ───────────────────────────────────────────
 python-dotenv>=1.0.0
 httpx>=0.28.0
 requests>=2.32.0
+av>=13.0.0
+numpy>=1.26.0
+SpeechRecognition>=3.10.0
+faster-whisper>=1.1.0
 
 # ── Security & rate-limiting ───────────────────────────────────────────────────
 slowapi>=0.1.9
